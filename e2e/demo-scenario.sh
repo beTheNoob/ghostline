@@ -6,6 +6,9 @@
 # nothing is downloaded or executed from them.
 set -euo pipefail
 G=/usr/local/bin/ghostline
+# Wait in 1s steps: a single long sleep would itself look like a new
+# background program to Ghostline (it watches anything alive for 10s+).
+pause() { local i; for ((i = 0; i < $1; i++)); do sleep 1; done; }
 
 # A fresh server has these already; the slim image does not.
 mkdir -p /srv /etc/ssh /etc/cron.d /var/spool/cron/crontabs /root/.ssh
@@ -28,7 +31,7 @@ c["heartbeat_every"] = "5s"
 json.dump(c, open(p, "w"), indent=2)
 PY
 $G agent --ebpf "${EBPF:-off}" >/var/log/ghostline.log 2>&1 &
-sleep 11
+pause 11
 $G status
 
 echo "== a human session (simulated SSH login from 10.0.0.5)"
@@ -92,7 +95,7 @@ $G describe sync-agent "Syncs /srv to the backup bucket. Owned by the ops team."
 $G explain sync-agent | head -8
 echo; echo "== tamper: remove the command hook from /etc/bash.bashrc, then stop the agent"
 sed -i '/# >>> ghostline >>>/,/# <<< ghostline <<</d' /etc/bash.bashrc
-sleep 12
+pause 12
 $G alerts | grep -i "ghostline" || true
 agent_pid=$(for p in /proc/[0-9]*; do c=$(tr '\0' ' ' < $p/cmdline 2>/dev/null || true); case "$c" in *"ghostline agent"*) echo ${p#/proc/};; esac; done | head -1)
 kill -TERM "$agent_pid"; sleep 3
@@ -146,4 +149,10 @@ files = ["/var/spool/cron/crontabs/root", "/root/.ssh/authorized_keys", "/etc/ss
 print(json.dumps({"history": hist, "file_owner": {f: owner(f) for f in files}, "process_owner": procs,
                   "auth_log": os.path.exists("/var/log/auth.log"), "wtmp": os.path.exists("/var/log/wtmp")}))
 PY
-if [ -n "${KEEP:-}" ]; then echo "== keeping the container up for the dashboard"; sleep infinity; fi
+if [ -n "${KEEP:-}" ]; then
+  # Put the command hook back (the tamper step removed it), so shells opened
+  # with docker exec are captured when a judge tries things.
+  $G install --hook-only >/dev/null
+  echo "== keeping the container up for the dashboard"
+  while :; do sleep 1; done
+fi

@@ -83,7 +83,11 @@ func TestLiveProbes(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer p.Close()
-	exec.Command("/bin/sh", "-c", "true ghostline-probe-marker").Run()
+	cmd := exec.Command("/bin/sh", "-c", "true ghostline-probe-marker")
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	cmd.Wait()
 	go func() {
 		c, err := net.DialTimeout("tcp", "127.0.0.1:1", 200*time.Millisecond)
 		if err == nil {
@@ -96,6 +100,10 @@ func TestLiveProbes(t *testing.T) {
 		select {
 		case x := <-execs:
 			if x.Comm == "sh" && x.Cmdline == "/bin/sh -c true ghostline-probe-marker" {
+				// pids must be the ones /proc shows here, also in a container
+				if x.PID != cmd.Process.Pid || x.PPID != os.Getpid() {
+					t.Fatalf("exec pid/ppid = %d/%d, want %d/%d", x.PID, x.PPID, cmd.Process.Pid, os.Getpid())
+				}
 				sawExec = true
 			}
 		case s := <-conns:

@@ -6,11 +6,12 @@ PASS  slider label leaves "Live" when scrubbed back
 PASS  replay starts (button now "■ Stop")
 PASS  Live button returns to the live map
 PASS  Approve button clicked
-PASS  alert #11 is approved (status approved)
+PASS  alert #10 is approved (status approved)
 PASS  decided_by is set by the server: "dashboard (172.17.0.1)"
 PASS  note saved with the decision
 PASS  Reopen button clicked
 PASS  reopened (status open)
+PASS  a second open alert to snooze and reject
 PASS  Snooze button clicked
 PASS  snoozed (status snoozed)
 PASS  Reject button clicked
@@ -28,4 +29,4 @@ PASS  theme toggles (light -> dark)
 PASS  a wrong token shows the login box
 PASS  no 5xx API responses (94 requests)
 PASS  no JavaScript errors
-UI CHECK: 30 passed, 0 failed
+UI CHECK: 31 passed, 0 failed

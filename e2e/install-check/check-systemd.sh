@@ -4,6 +4,11 @@ set -u
 G=/opt/gl/ghostline   # the build under test, mounted read-only
 ok() { echo "PASS  $*"; }; bad() { echo "FAIL  $*"; }
 sleep 3
+# A real sshd and a real key, so one login below is a genuine SSH session.
+mkdir -p /root/.ssh /run/sshd && chmod 700 /root/.ssh
+ssh-keygen -q -t ed25519 -N "" -f /root/.ssh/id_check
+cat /root/.ssh/id_check.pub >> /root/.ssh/authorized_keys && chmod 600 /root/.ssh/authorized_keys
+systemctl start ssh 2>/dev/null || systemctl start sshd
 $G install --learn 5s >/tmp/install.log 2>&1 && ok "install exit 0" || { bad "install"; cat /tmp/install.log; }
 [ "$(systemctl is-active ghostline)" = active ] && ok "service active" || bad "service $(systemctl is-active ghostline)"
 [ "$(systemctl is-enabled ghostline)" = enabled ] && ok "service enabled at boot" || bad "not enabled"
@@ -22,6 +27,26 @@ ghostline commands --all | grep -q installcheck-marker && ok "bash login shell c
 ghostline commands --all | grep -q zshcheck-marker && ok "zsh login shell command captured" || bad "zsh capture"
 ghostline commands --all | grep -q su-marker && ok "su - root shell command captured" || bad "su capture"
 ghostline commands --all | grep installcheck | grep -q 'ssh:10.9.9.9' && ok "SSH source recorded" || bad "SSH source"
+# Real SSH login (sshd, key auth, a pty): a listener and a cron file.
+ssh -tt -i /root/.ssh/id_check -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null root@127.0.0.1 >/tmp/ssh.log 2>&1 <<'S'
+nohup python3 -m http.server 8099 --bind 127.0.0.1 >/dev/null 2>&1 &
+sleep 4
+echo '*/7 * * * * root /bin/true' > /etc/cron.d/sshcheck
+sleep 4
+exit
+S
+sleep 6
+ghostline commands --all | grep 'http.server 8099' | grep -q 'ssh:127.0.0.1' && ok "real SSH login: command captured with its SSH source" || { bad "real SSH capture"; tail -5 /tmp/ssh.log; ghostline commands --all | tail -5; }
+ghostline alerts --json | python3 -c '
+import json, sys
+a = [x for x in json.load(sys.stdin) if "8099" in x["title"]]
+ok = a and all(x["attribution"].get("ssh_from") == "127.0.0.1" and "http.server 8099" in x["attribution"].get("command", "") for x in a)
+sys.exit(0 if ok else 1)' && ok "real SSH login: new port traced to the SSH session and command" || { bad "real SSH port attribution"; ghostline alerts | grep -A1 8099; }
+ghostline alerts --json | python3 -c '
+import json, sys
+a = [x for x in json.load(sys.stdin) if "sshcheck" in json.dumps(x) or "/bin/true" in x["title"]]
+ok = a and all(x["attribution"].get("ssh_from") == "127.0.0.1" for x in a)
+sys.exit(0 if ok else 1)' && ok "real SSH login: new cron file traced to the SSH session" || { bad "real SSH cron attribution"; ghostline alerts | grep -A1 -i cron; }
 systemctl restart ghostline; sleep 6
 ghostline alerts --all | grep -qi 'stop\|down\|gap\|restart' && ok "stop/gap reported after restart" || bad "no stop/gap alert"
 systemctl kill -s KILL ghostline; sleep 8

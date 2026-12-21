@@ -13,7 +13,7 @@ Copied from the official rules. Ghostline competes in **Lane 4, Freestyle**. A l
 | README **names the discipline** | First line of README.md: "Freestyle lane" | ☑ |
 | README says **how to run** the project | README "Run it" | ☑ |
 | README gives **the decisions behind it** | README "Design decisions" | ☑ |
-| README has **a live link, a build or a short video** | A build: `make build` gives one static binary. No video for now, by the team's choice. No downloadable release until the public repository exists | ◐ build from source only |
+| README has **a live link, a build or a short video** | A build: `./demo.sh` builds and runs it in one command (Docker only), `make build` gives one static binary. No video for now, by the team's choice. No downloadable release until the public repository exists | ☑ build |
 | **AI tools**: someone on the team can explain every part of the code | Team to confirm before submitting | ☐ |
 | **AI tools**: README says how the tools were used | README "How AI tools were used" | ☑ |
 
@@ -22,11 +22,11 @@ Copied from the official rules. Ghostline competes in **Lane 4, Freestyle**. A l
 | Weight | Criterion | What the rules say | Where Ghostline shows it | Status |
 |---|---|---|---|---|
 | 30% | Functionality | Core features behave as described | 9 of 9 graded changes in each of 3 runs and in the eBPF run (`evidence/grade-*.md`); every extra feature verified, see EXTRAS.md | ☑ |
-| | | Handles bad input without crashing | 87 CLI checks with good and hostile input (`evidence/cli-check.txt`); `TestHostileInput` for the web API; masking and parser tests. No fuzzing | ☑ |
-| | | A judge can run it from the README | `make build` (about 35 s from an empty cache) and `sudo e2e/run-demo.sh` (about 1 min); real installs checked under systemd and OpenRC | ☑ |
+| | | Handles bad input without crashing | 87 CLI checks with good and hostile input (`evidence/cli-check.txt`); `TestHostileInput` for the web API; 6 fuzz targets on the parsers and secret masking (`evidence/fuzz.txt`) | ☑ |
+| | | A judge can run it from the README | `./demo.sh`: one command, Docker only, about 1 minute, prints the grade and leaves the dashboard up (`evidence/judge-demo.txt`); real installs checked under systemd and OpenRC | ☑ |
 | 30% | Discipline Mastery (Freestyle: originality of the idea and how far it was taken) | Originality | Joins "what changed" with "who typed what"; "no human session" as a signal; README compares with auditd, osquery and Falco | ☑ argued in README |
 | | | How far it was taken | Service install, eBPF, dashboard, alert channels, tamper alerts, anchored audit log; each verified in EXTRAS.md. Unproven features were removed, not left in | ☑ |
-| 20% | Code Quality | Readable structure, sensible names, separation of concerns, comments that explain why | One package per concern (`internal/collect`, `engine`, `capture`, `store`...); `make lint` clean; tests run with the race detector | ☑ |
+| 20% | Code Quality | Readable structure, sensible names, separation of concerns, comments that explain why | One package per concern (`internal/collect`, `engine`, `capture`, `store`...), walked through in docs/ARCHITECTURE.md; `make lint` clean; tests run with the race detector | ☑ |
 | 20% | Innovation | An unexpected approach, or a familiar problem solved better | Ranked evidence chain for attribution; shell-hook spool with uid check; audit-log head sent off the box with every alert | ☑ |
 
 ## Freestyle lane: what wins and what loses
@@ -34,9 +34,9 @@ Copied from the official rules. Ghostline competes in **Lane 4, Freestyle**. A l
 | From the rules | Ghostline | Status |
 |---|---|---|
 | Wins: an idea the judges have not seen | README "Why it exists"; the risk is that judges see it as auditd or Falco, so the README says how it differs | ◐ judges decide |
-| Wins: carried far enough to be used | One-command install under systemd and OpenRC (36 of 36 live checks), doctor, uninstall | ☑ |
+| Wins: carried far enough to be used | One-command install under systemd and OpenRC (42 of 42 live checks, including a real SSH login), doctor, uninstall | ☑ |
 | Wins: a README that shows why it exists | README "Why it exists" | ☑ |
-| Loses: novelty with nothing underneath | 62 test functions, a graded end-to-end run, live CLI, dashboard and install checks | ☑ |
+| Loses: novelty with nothing underneath | 63 test functions and 6 fuzz targets, a graded end-to-end run, live CLI, dashboard and install checks | ☑ |
 | Loses: a pitch instead of a program | It runs; see `evidence/` | ☑ |
 | Loses: a clone of a well-known tool | README "How it differs from auditd, osquery and Falco", from their documentation; not benchmarked side by side | ☑ |
 
@@ -66,11 +66,12 @@ The team's hackathon playbook assumes an AI agent product. Ghostline calls no mo
 - ☑ Live results, baseline and independent grade committed (`evidence/`)
 - ☑ README headline, CLAIMS.md and `evidence/` agree number for number
 - ☑ Fresh-cache build timed
-- ☑ Real install, restart, kill and uninstall checked under systemd and OpenRC (in containers)
-- ☐ Manual checklist in docs/TESTING.md run by a person on a real VM with a real SSH login
+- ☑ Real install, real SSH login, restart, kill and uninstall checked under systemd and OpenRC (in containers)
+- ☑ One-command demo for judges (`./demo.sh`), tested from a clean unzip
+- ☐ Manual checklist in docs/TESTING.md run by a person on a real VM
 - ☑ README section on how Ghostline differs from auditd, osquery and Falco
 - ☑ License present (MIT)
 - ☑ No real secrets in the repo, traces or screenshots (planted demo values only, see CLAIMS.md)
 - ☑ Every feature either verified or removed (EXTRAS.md)
 - ☐ Video: not now, by the team's choice
-- ☐ Team confirms it can explain every part of the code
+- ☐ Team confirms it can explain every part of the code (docs/ARCHITECTURE.md is the starting point)

@@ -1,0 +1,20 @@
+make[1]: Entering directory '/tmp/gl/work/ghostline'
+== FuzzParseFor
+PASS
+ok  	github.com/DhruvP2205/ghostline/internal/web	30.220s
+== FuzzMaskSecrets
+PASS
+ok  	github.com/DhruvP2205/ghostline/internal/capture	31.050s
+== FuzzSpoolLine
+PASS
+ok  	github.com/DhruvP2205/ghostline/internal/capture	31.045s
+== FuzzUnescapeAndTime
+PASS
+ok  	github.com/DhruvP2205/ghostline/internal/capture	30.363s
+== FuzzParseAuthorizedKey
+PASS
+ok  	github.com/DhruvP2205/ghostline/internal/collect	31.040s
+== FuzzParseProcNet
+PASS
+ok  	github.com/DhruvP2205/ghostline/internal/collect	30.986s
+make[1]: Leaving directory '/tmp/gl/work/ghostline'

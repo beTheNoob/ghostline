@@ -15,10 +15,16 @@
 // Minimal kernel types, relocated with CO-RE.
 struct kuid_s { unsigned int val; } __attribute__((preserve_access_index));
 struct mm_struct { unsigned long arg_start; unsigned long arg_end; } __attribute__((preserve_access_index));
+struct ns_common { unsigned int inum; } __attribute__((preserve_access_index));
+struct pid_namespace { struct ns_common ns; } __attribute__((preserve_access_index));
+struct upid { int nr; struct pid_namespace *ns; };
+struct pid { unsigned int level; struct upid numbers[1]; } __attribute__((preserve_access_index));
 struct task_struct {
 	int pid;
 	int tgid;
 	struct task_struct *real_parent;
+	struct task_struct *group_leader;
+	struct pid *thread_pid;
 	struct mm_struct *mm;
 	unsigned int sessionid;
 	struct kuid_s loginuid;
@@ -81,13 +87,41 @@ struct {
 	__uint(max_entries, 1 << 22);
 } events SEC(".maps");
 
+// Inode of the agent's pid namespace, set by the loader. When the agent runs
+// inside a container, kernel pids differ from the pids it sees in /proc, so
+// pids are translated into its namespace (0 = not visible from there).
+volatile const __u32 target_pidns = 0;
+
+#define MAX_PIDNS_LEVEL 8
+
+static __always_inline __u32 ns_tgid(struct task_struct *t) {
+	if (!t)
+		return 0;
+	if (!target_pidns)
+		return BPF_CORE_READ(t, tgid);
+	struct pid *p = BPF_CORE_READ(t, group_leader, thread_pid);
+	if (!p)
+		return 0;
+	unsigned int level = BPF_CORE_READ(p, level);
+	for (int i = 0; i < MAX_PIDNS_LEVEL; i++) {
+		if (i > level)
+			break;
+		struct upid up = {};
+		if (bpf_probe_read_kernel(&up, sizeof(up), (void *)p + bpf_core_field_offset(p->numbers) + i * sizeof(struct upid)))
+			return 0;
+		if (up.ns && BPF_CORE_READ(up.ns, ns.inum) == target_pidns)
+			return up.nr;
+	}
+	return 0;
+}
+
 static __always_inline void fill_common(struct event *e, __u32 type) {
 	struct task_struct *task = (struct task_struct *)bpf_get_current_task();
 	e->type = type;
-	e->pid = bpf_get_current_pid_tgid() >> 32;
+	e->pid = ns_tgid(task);
 	e->uid = (__u32)bpf_get_current_uid_gid();
 	e->ts = bpf_ktime_get_ns();
-	e->ppid = BPF_CORE_READ(task, real_parent, tgid);
+	e->ppid = ns_tgid(BPF_CORE_READ(task, real_parent));
 	if (bpf_core_field_exists(task->sessionid)) {
 		e->sessionid = BPF_CORE_READ(task, sessionid);
 		e->loginuid = BPF_CORE_READ(task, loginuid.val);
@@ -105,6 +139,10 @@ int handle_exec(struct trace_event_raw_sched_process_exec *ctx) {
 		return 0;
 	__builtin_memset(e, 0, sizeof(*e));
 	fill_common(e, EV_EXEC);
+	if (!e->pid) { // not in the agent's pid namespace
+		bpf_ringbuf_discard(e, 0);
+		return 0;
+	}
 	unsigned int loc = BPF_CORE_READ(ctx, __data_loc_filename) & 0xFFFF;
 	bpf_probe_read_kernel_str(&e->filename, sizeof(e->filename), (void *)ctx + loc);
 	struct task_struct *task = (struct task_struct *)bpf_get_current_task();
@@ -131,6 +169,10 @@ int handle_set_state(struct trace_event_raw_inet_sock_set_state *ctx) {
 		return 0;
 	__builtin_memset(e, 0, sizeof(*e));
 	fill_common(e, EV_CONNECT);
+	if (!e->pid) { // not in the agent's pid namespace
+		bpf_ringbuf_discard(e, 0);
+		return 0;
+	}
 	e->family = BPF_CORE_READ(ctx, family);
 	e->dport = BPF_CORE_READ(ctx, dport);
 	e->sport = BPF_CORE_READ(ctx, sport);

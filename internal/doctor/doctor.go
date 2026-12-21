@@ -145,6 +145,14 @@ func Run(cfg *config.Config, rt *Runtime) []Check {
 	if _, err := exec.LookPath("zsh"); err == nil {
 		add("zsh", "ok", "zsh found; the zsh hook is installed alongside bash.", "")
 	}
+	if b, err := os.ReadFile("/etc/passwd"); err == nil {
+		if users := UncapturedShells(string(b)); len(users) > 0 {
+			add("Login shells", "warn", "Commands typed in these login shells are not captured (only bash and zsh are): "+strings.Join(users, ", ")+
+				". Changes they make are still seen and traced through the process tree.", "chsh -s /bin/bash <user>")
+		} else {
+			add("Login shells", "ok", "Every login account uses bash or zsh, so typed commands are captured.", "")
+		}
+	}
 	if fi, err := os.Stat(capture.SpoolDir); err == nil {
 		mode := fi.Mode()
 		if mode&os.ModeSticky != 0 && mode.Perm() == 0o733 {
@@ -227,4 +235,29 @@ func short(head string) string {
 		return head[:24] + "…"
 	}
 	return head
+}
+
+// UncapturedShells lists login accounts (root and uid 1000+) whose shell
+// the hook cannot capture, as "user (shell)". Accounts that cannot log in
+// (nologin, false) are skipped.
+func UncapturedShells(passwd string) []string {
+	var out []string
+	for _, line := range strings.Split(passwd, "\n") {
+		f := strings.Split(strings.TrimSpace(line), ":")
+		if len(f) < 7 || strings.HasPrefix(f[0], "#") {
+			continue
+		}
+		uid := 0
+		if _, err := fmt.Sscan(f[2], &uid); err != nil || (uid != 0 && (uid < 1000 || uid == 65534)) {
+			continue
+		}
+		shell := f[6]
+		base := shell[strings.LastIndex(shell, "/")+1:]
+		switch base {
+		case "bash", "zsh", "nologin", "false", "sync", "halt", "shutdown", "":
+			continue
+		}
+		out = append(out, f[0]+" ("+shell+")")
+	}
+	return out
 }

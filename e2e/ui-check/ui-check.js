@@ -56,7 +56,8 @@ const api = async p => (await fetch(base + p, { headers: { Authorization: 'Beare
   await shot('05-approved');
   ok(await clickText('#alert-view button', 'Reopen'), 'Reopen button clicked'); await wait(1500);
   a = (await api('/api/alerts/' + app.id)).alert; ok(a.status === 'open', `reopened (status ${a.status})`);
-  const other = alerts.find(x => x.title.startsWith('New app: sleep'));
+  const other = alerts.find(x => x.title.startsWith('Process running from a hidden path'));
+  ok(!!other, 'a second open alert to snooze and reject');
   await p.evaluate(id => openAlert(id), other.id); await wait(1200);
   ok(await clickText('#alert-view button', 'Snooze'), 'Snooze button clicked'); await wait(1500);
   a = (await api('/api/alerts/' + other.id)).alert; ok(a.status === 'snoozed', `snoozed (status ${a.status})`);

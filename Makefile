@@ -1,7 +1,7 @@
 VERSION ?= $(shell git describe --tags --always 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 
-.PHONY: build bpf test e2e evidence install-check ui-check cli-check lint clean release
+.PHONY: build bpf test e2e evidence install-check ui-check cli-check lint fuzz demo clean release
 
 build:
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/ghostline ./cmd/ghostline
@@ -37,6 +37,18 @@ ui-check:
 # Every CLI command with good and bad input, inside the demo container.
 cli-check:
 	e2e/cli-check/run.sh
+
+# One command for judges: build, run the demo story, grade it, keep the dashboard up.
+demo:
+	./demo.sh
+
+# Run every fuzz test for FUZZTIME each (default 30s).
+FUZZTIME ?= 30s
+fuzz:
+	@for t in "FuzzParseFor ./internal/web/" "FuzzMaskSecrets ./internal/capture/" "FuzzSpoolLine ./internal/capture/" \
+	          "FuzzUnescapeAndTime ./internal/capture/" "FuzzParseAuthorizedKey ./internal/collect/" "FuzzParseProcNet ./internal/collect/"; do \
+		set -- $$t; echo "== $$1"; o=$$(go test -run '^$$' -fuzz "^$$1\$$" -fuzztime $(FUZZTIME) $$2 2>&1); s=$$?; echo "$$o" | tail -2; [ $$s -eq 0 ] || exit 1; \
+	done
 
 lint:
 	go vet ./...

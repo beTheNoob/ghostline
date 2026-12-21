@@ -38,8 +38,19 @@ record "demo run with eBPF on" demo-trace-ebpf.txt env EBPF=on bash e2e/run-demo
 record "grade eBPF run" grade-ebpf.md go run ./e2e/grade e2e/ground-truth.json "$out/demo-trace-ebpf.txt"
 grep '^GRADE' "$out/grade-ebpf.md" | sed 's/^/   /'
 
-step "eBPF probes on this kernel"
-record "eBPF live probes" ebpf-tests.txt env GHOSTLINE_E2E=1 go test -count=1 -v -run TestLiveProbes ./internal/ebpf/
+step "eBPF probes on this kernel, on the host and inside a container"
+go test -c -o /tmp/ghostline-ebpf.test ./internal/ebpf/
+record "eBPF live probes" ebpf-tests.txt sh -c 'echo "-- host"; GHOSTLINE_E2E=1 /tmp/ghostline-ebpf.test -test.count=1 -test.v -test.run TestLiveProbes &&
+  echo "-- inside a container (own pid namespace)" &&
+  docker run --rm --privileged -e GHOSTLINE_E2E=1 -v /tmp/ghostline-ebpf.test:/t:ro "${REGISTRY:-}python:3.12-slim" /t -test.count=1 -test.v -test.run TestLiveProbes'
+
+step "fuzz the parsers and secret masking (${FUZZTIME:-30s} each)"
+record "fuzz" fuzz.txt make fuzz FUZZTIME="${FUZZTIME:-30s}"
+grep -c '^ok' "$out/fuzz.txt" | sed 's/^/   fuzz targets passed: /'
+
+step "the one-command judge demo"
+record "./demo.sh" judge-demo.txt env REGISTRY="${REGISTRY:-}" ./demo.sh --no-keep
+grep '^GRADE ghostline' "$out/judge-demo.txt" | sed 's/^/   /'
 
 step "service install under systemd and OpenRC"
 record "install check" install-check.txt e2e/install-check/run.sh
@@ -54,6 +65,6 @@ record "UI check" ui-check.txt e2e/ui-check/run.sh
 grep '^UI CHECK' "$out/ui-check.txt" | sed 's/^/   /'
 
 (cd "$out" && sha256sum environment.txt lint.txt unit-tests.txt demo-trace-*.txt grade-*.md ebpf-tests.txt \
-  install-check.txt cli-check.txt ui-check.txt > SHA256SUMS)
+  fuzz.txt judge-demo.txt install-check.txt cli-check.txt ui-check.txt > SHA256SUMS)
 echo "evidence digest: $(sha256sum "$out/SHA256SUMS" | cut -d' ' -f1)"
 exit "$fail"

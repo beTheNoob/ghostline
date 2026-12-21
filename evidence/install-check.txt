@@ -9,6 +9,9 @@ PASS  bash login shell command captured
 PASS  zsh login shell command captured
 PASS  su - root shell command captured
 PASS  SSH source recorded
+PASS  real SSH login: command captured with its SSH source
+PASS  real SSH login: new port traced to the SSH session and command
+PASS  real SSH login: new cron file traced to the SSH session
 PASS  stop/gap reported after restart
 PASS  systemd restarted the killed agent
 PASS  uninstall --purge exit 0
@@ -28,6 +31,9 @@ PASS  doctor sees OpenRC
 PASS  bash login shell command captured
 PASS  zsh login shell command captured
 PASS  SSH source recorded
+PASS  real SSH login: command captured with its SSH source
+PASS  real SSH login: new port traced to the SSH session and command
+PASS  real SSH login: new cron file traced to the SSH session
 PASS  stop/gap reported after restart
 PASS  supervise-daemon restarted the killed agent
 PASS  uninstall --purge exit 0

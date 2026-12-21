@@ -3,6 +3,9 @@
 Use a throwaway Ubuntu 22.04 or 24.04 VM (multipass, a cloud VM, or VirtualBox).
 Each step says what to do and what you should see. Tick it off as you go.
 
+For a quick look without a VM, `./demo.sh` runs the scripted demo in a container
+and grades it. This checklist is the slower, real-server version.
+
 ## 0. Setup
 
 ```sh

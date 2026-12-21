@@ -76,6 +76,13 @@ func Start(h Handlers) (*Probe, error) {
 	if err != nil {
 		return nil, fmt.Errorf("parse object: %w", err)
 	}
+	if ino, ok := pidNamespace(); ok {
+		if v, found := spec.Variables["target_pidns"]; found {
+			if err := v.Set(ino); err != nil {
+				return nil, fmt.Errorf("set pid namespace: %w", err)
+			}
+		}
+	}
 	coll, err := ebpf.NewCollection(spec)
 	if err != nil {
 		var ve *ebpf.VerifierError
@@ -138,6 +145,16 @@ func (p *Probe) loop(h Handlers) {
 	}
 }
 
+// pidNamespace returns the inode of this process's pid namespace, so the
+// probes report pids as /proc shows them here, also inside a container.
+func pidNamespace() (uint32, bool) {
+	var st unix.Stat_t
+	if err := unix.Stat("/proc/self/ns/pid", &st); err != nil {
+		return 0, false
+	}
+	return uint32(st.Ino), true
+}
+
 func cstr(b []byte) string {
 	if i := bytes.IndexByte(b, 0); i >= 0 {
 		return string(b[:i])
@@ -165,6 +182,9 @@ func Decode(b []byte, h Handlers) {
 	login := auditID(le.Uint32(b[16:]))
 	sess := auditID(le.Uint32(b[20:]))
 	comm := cstr(b[32:48])
+	if pid == 0 {
+		return // outside the agent's pid namespace
+	}
 	switch typ {
 	case evExec:
 		if h.Exec == nil {

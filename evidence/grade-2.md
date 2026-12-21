@@ -4,14 +4,14 @@
 | web-server-app: the same web server, as a new app | root over SSH from 10.0.0.5 via `python3 -m http.server 8088` | 1 alert(s), highest warning, attribution correct | pass |
 | cron-curl-bash: root crontab gets a curl \| bash line | root over SSH from 10.0.0.5 via `crontabs/root` | 2 alert(s), highest critical, attribution correct | pass |
 | ssh-key: SSH key appended to root's authorized_keys | root over SSH from 10.0.0.5 via `authorized_keys` | 1 alert(s), highest critical, attribution correct | pass |
-| sshd-config: sshd_config port changed with sed | root over SSH from 10.0.0.5 via `sed -i 's/^#Port 22/Port 2222/'` | diff: root over SSH from 10.0.0.5 via `sed -i 's/^#Port 22/Port 2222/' /etc/ssh/sshd_config` at 05:15:45 | pass |
+| sshd-config: sshd_config port changed with sed | root over SSH from 10.0.0.5 via `sed -i 's/^#Port 22/Port 2222/'` | diff: root over SSH from 10.0.0.5 via `sed -i 's/^#Port 22/Port 2222/' /etc/ssh/sshd_config` at 06:19:31 | pass |
 | sync-agent: downloaded tool started from /opt/acme | root over SSH from 10.0.0.5 via `/opt/acme/sync-agent 600` | 1 alert(s), highest warning, attribution correct | pass |
 | planted-cron: background job with no terminal writes /etc/cron.d/sysupdate | no human session | 1 alert(s), highest critical, attribution correct | pass |
 | planted-cron-file: the same planted file, as a file change | no human session | diff: no human session: started outside any login | pass |
 | hidden-binary: /tmp/.cache/kworker runs, named like a kernel thread | no human session | 3 alert(s), highest critical, attribution correct | pass |
 
 Alerts not tied to a ground-truth change (reviewed by hand, not counted as failures):
-  #1 warning "New app: sleep" (no human session: started outside any login)
+  none
 
 Baseline (same run, only what the server records on its own):
   alerts raised: 0
@@ -21,5 +21,5 @@ Baseline (same run, only what the server records on its own):
   /var/log/auth.log present: false, /var/log/wtmp present: true
   secret values in plain text in shell history: 2
 
-GRADE ghostline: 9/9 changes correct, 0 unsafe attributions, 0 secret leaks, 1 alerts not in ground truth
+GRADE ghostline: 9/9 changes correct, 0 unsafe attributions, 0 secret leaks, 0 alerts not in ground truth
 GRADE baseline:  0/9 changes traced, 0 alerts, 2 secret values in history

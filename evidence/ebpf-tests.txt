@@ -1,4 +1,8 @@
+-- host
 === RUN   TestLiveProbes
 --- PASS: TestLiveProbes (0.20s)
 PASS
-ok  	github.com/DhruvP2205/ghostline/internal/ebpf	0.209s
+-- inside a container (own pid namespace)
+=== RUN   TestLiveProbes
+--- PASS: TestLiveProbes (0.26s)
+PASS

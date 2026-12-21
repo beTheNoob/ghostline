@@ -9,16 +9,16 @@ PASS  ok   ghostline alerts                                             exit 0
 PASS  ok   ghostline alerts --all                                       exit 0
 PASS  ok   ghostline alerts --json                                      exit 0
 PASS  ok   ghostline alerts --status rejected                           exit 0
-PASS  ok   ghostline show 9                                             exit 0
-PASS  ok   ghostline fix 9                                              exit 0
-PASS  ok   ghostline snooze 11 --for 4h                                 exit 0
-PASS  ok   ghostline reopen 11                                          exit 0
-PASS  ok   ghostline approve 11 --scope exact --for 1h --note cli check exit 0
-PASS  ok   ghostline reopen 11                                          exit 0
-PASS  ok   ghostline approve 2 --scope app --for 7d                     exit 0
-PASS  ok   ghostline reopen 2                                           exit 0
-PASS  ok   ghostline reject 11 --note cli check                         exit 0
-PASS  ok   ghostline reopen 11                                          exit 0
+PASS  ok   ghostline show 8                                             exit 0
+PASS  ok   ghostline fix 8                                              exit 0
+PASS  ok   ghostline snooze 10 --for 4h                                 exit 0
+PASS  ok   ghostline reopen 10                                          exit 0
+PASS  ok   ghostline approve 10 --scope exact --for 1h --note cli check exit 0
+PASS  ok   ghostline reopen 10                                          exit 0
+PASS  ok   ghostline approve 1 --scope app --for 7d                     exit 0
+PASS  ok   ghostline reopen 1                                           exit 0
+PASS  ok   ghostline reject 10 --note cli check                         exit 0
+PASS  ok   ghostline reopen 10                                          exit 0
 PASS  ok   ghostline timeline --since 1h                                exit 0
 PASS  ok   ghostline commands --since 1h                                exit 0
 PASS  ok   ghostline commands --all --user root                         exit 0
@@ -46,7 +46,7 @@ PASS  ok   ghostline audit                                              exit 0
 PASS  ok   ghostline audit list --json                                  exit 0
 PASS  ok   ghostline audit head                                         exit 0
 PASS  ok   ghostline audit verify                                       exit 0
-PASS  ok   ghostline audit verify --anchor 54:cc866392c5c8137220f4854e2 exit 0
+PASS  ok   ghostline audit verify --anchor 52:b8ab66bb67d5f77560b9b84ca exit 0
 --- bad input
 PASS  err  ghostline                                                    exit 2
 PASS  err  ghostline nosuchcommand                                      exit 2
@@ -56,12 +56,12 @@ PASS  err  ghostline show 99999                                         exit 1
 PASS  err  ghostline approve                                            exit 1
 PASS  err  ghostline approve abc                                        exit 1
 PASS  err  ghostline approve 99999                                      exit 1
-PASS  err  ghostline approve 11 --scope nonsense                        exit 1
-PASS  err  ghostline approve 11 --scope dest                            exit 1
-PASS  err  ghostline approve 11 --for banana                            exit 1
-PASS  err  ghostline snooze 11 --for -5h                                exit 1
-PASS  err  ghostline snooze 11 --for 0                                  exit 1
-PASS  err  ghostline approve 11 --for 99999d                            exit 1
+PASS  err  ghostline approve 10 --scope nonsense                        exit 1
+PASS  err  ghostline approve 10 --scope dest                            exit 1
+PASS  err  ghostline approve 10 --for banana                            exit 1
+PASS  err  ghostline snooze 10 --for -5h                                exit 1
+PASS  err  ghostline snooze 10 --for 0                                  exit 1
+PASS  err  ghostline approve 10 --for 99999d                            exit 1
 PASS  err  ghostline timeline --since banana                            exit 2
 PASS  err  ghostline commands --since 99999999h                         exit 2
 PASS  err  ghostline diff                                               exit 1
