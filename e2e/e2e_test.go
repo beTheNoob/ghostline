@@ -58,7 +58,10 @@ func TestDemoStory(t *testing.T) {
 			t.Errorf("%s: missing %q", c.name, c.want)
 		}
 	}
-	if strings.Contains(s, "supersecret123") || strings.Contains(s, "abcdef123456") {
+	// The baseline section is the server's own shell history, which does hold
+	// the secrets; only Ghostline's output before it must be clean.
+	report, _, _ := strings.Cut(s, "== baseline-json")
+	if strings.Contains(report, "supersecret123") || strings.Contains(report, "abcdef123456") {
 		t.Errorf("a secret reached the output")
 	}
 	planted := lineAfter(results, "New cron job: cron (root): * * * * * /tmp/.cache/kworker")
@@ -109,6 +112,14 @@ func TestDemoStory(t *testing.T) {
 	after := between(s, "== approve the web server port", "== explain")
 	if !strings.Contains(after, "(rejected,") || !strings.Contains(after, "approved listen:python:http.server:*") {
 		t.Errorf("decisions not applied:\n%s", after)
+	}
+	// The independent grader scores the same run against e2e/ground-truth.json.
+	f := filepath.Join(t.TempDir(), "demo-trace.txt")
+	if err := os.WriteFile(f, out, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if g, err := exec.Command("go", "run", "./grade", "ground-truth.json", f).CombinedOutput(); err != nil {
+		t.Errorf("grader failed: %v\n%s", err, g)
 	}
 	if t.Failed() {
 		t.Logf("full output:\n%s", s)

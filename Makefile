@@ -1,7 +1,7 @@
 VERSION ?= $(shell git describe --tags --always 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 
-.PHONY: build bpf test e2e lint clean release
+.PHONY: build bpf test e2e evidence lint clean release
 
 build:
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/ghostline ./cmd/ghostline
@@ -18,6 +18,11 @@ test:
 # End-to-end tests need root (eBPF, fanotify, real shells). Run with sudo.
 e2e: build
 	GHOSTLINE_E2E=1 go test -count=1 -v ./e2e/...
+
+# Unit tests, three demo runs in a container, and the independent grade of
+# each, written to evidence/ with a SHA256SUMS file. Needs root and Docker.
+evidence:
+	e2e/record-evidence.sh
 
 lint:
 	go vet ./...

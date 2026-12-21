@@ -1,0 +1,21 @@
+?   	github.com/DhruvP2205/ghostline/cmd/ghostline	[no test files]
+ok  	github.com/DhruvP2205/ghostline/e2e	0.042s
+?   	github.com/DhruvP2205/ghostline/e2e/grade	[no test files]
+ok  	github.com/DhruvP2205/ghostline/internal/capture	0.404s
+ok  	github.com/DhruvP2205/ghostline/internal/collect	0.007s
+?   	github.com/DhruvP2205/ghostline/internal/config	[no test files]
+?   	github.com/DhruvP2205/ghostline/internal/doctor	[no test files]
+ok  	github.com/DhruvP2205/ghostline/internal/ebpf	0.006s
+ok  	github.com/DhruvP2205/ghostline/internal/engine	0.089s
+ok  	github.com/DhruvP2205/ghostline/internal/explain	0.013s
+ok  	github.com/DhruvP2205/ghostline/internal/fix	0.015s
+ok  	github.com/DhruvP2205/ghostline/internal/fswatch	0.011s
+ok  	github.com/DhruvP2205/ghostline/internal/graph	0.007s
+ok  	github.com/DhruvP2205/ghostline/internal/guard	0.037s
+?   	github.com/DhruvP2205/ghostline/internal/install	[no test files]
+?   	github.com/DhruvP2205/ghostline/internal/model	[no test files]
+ok  	github.com/DhruvP2205/ghostline/internal/notify	0.023s
+ok  	github.com/DhruvP2205/ghostline/internal/runbook	0.007s
+?   	github.com/DhruvP2205/ghostline/internal/store	[no test files]
+?   	github.com/DhruvP2205/ghostline/internal/timefmt	[no test files]
+ok  	github.com/DhruvP2205/ghostline/internal/web	0.043s

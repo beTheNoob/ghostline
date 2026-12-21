@@ -62,6 +62,11 @@ echo; echo "== commands"; $G commands --since 10m --all
 echo; echo "== diffs"; $G diffs
 first_diff=$($G diffs | awk '/^#/{print substr($1,2); exit}')
 [ -n "$first_diff" ] && $G diff "$first_diff"
+# Machine-readable copy of what Ghostline reported, taken before any decision
+# changes alert status. e2e/grade compares it with e2e/ground-truth.json.
+echo; echo "== evidence-json"
+$G alerts --all --json
+$G diffs --json
 echo; echo "== runbook from the session"
 ids=$($G commands --since 10m | awk '{print substr($1,2)}' | tr '\n' ' ')
 $G runbook create --title "Incident: rogue cron job" $ids
@@ -95,4 +100,27 @@ $G agent --ebpf off >>/var/log/ghostline.log 2>&1 &
 sleep 3
 echo; echo "== doctor"; $G doctor || true
 echo; echo "== agent log"; tail -5 /var/log/ghostline.log
+echo; echo "== baseline-json"
+# The baseline: what this server records on its own, without Ghostline.
+# Shell history, file owners and process owners are what an admin has to go on.
+python3 - <<'PY'
+import json, os, pwd
+def owner(p):
+    try: return pwd.getpwuid(os.stat(p).st_uid).pw_name
+    except OSError: return ""
+hist = ""
+for h in ("/root/.bash_history",):
+    if os.path.exists(h): hist += open(h, errors="replace").read()
+procs = {}
+for pid in filter(str.isdigit, os.listdir("/proc")):
+    try:
+        exe = os.readlink(f"/proc/{pid}/exe")
+        uid = int([l for l in open(f"/proc/{pid}/status") if l.startswith("Uid:")][0].split()[1])
+        procs[exe] = pwd.getpwuid(uid).pw_name
+    except (OSError, IndexError, KeyError): pass
+files = ["/var/spool/cron/crontabs/root", "/root/.ssh/authorized_keys", "/etc/ssh/sshd_config",
+         "/etc/cron.d/sysupdate", "/opt/acme/sync-agent", "/tmp/.cache/kworker"]
+print(json.dumps({"history": hist, "file_owner": {f: owner(f) for f in files}, "process_owner": procs,
+                  "auth_log": os.path.exists("/var/log/auth.log"), "wtmp": os.path.exists("/var/log/wtmp")}))
+PY
 if [ -n "${KEEP:-}" ]; then echo "== keeping the container up for the dashboard"; sleep infinity; fi

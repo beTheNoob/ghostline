@@ -65,7 +65,7 @@ Alerts
 History
   timeline [--since 1h]                   changes, commands and file diffs, newest first
   commands [--since 1h] [--all] [--user u] [--session id]
-  diffs [--since 24h]  |  diff <id>       file changes with before/after
+  diffs [--since 24h] [--json] | diff <id>  file changes with before/after
   runbook list | create --title T <command ids...> | show <id> | export <id> [--format md|sh]
   baseline [list] | baseline relearn [--for 1h]
   explain <pid|name>                      what is this process, and should I worry? (plain words)
@@ -808,6 +808,7 @@ func cmdCommands(args []string) error {
 func cmdDiffs(args []string) error {
 	fs := flag.NewFlagSet("diffs", flag.ExitOnError)
 	since := fs.String("since", "24h", "how far back")
+	asJSON := fs.Bool("json", false, "print JSON")
 	_ = fs.Parse(args)
 	st, _, err := openStore()
 	if err != nil {
@@ -817,6 +818,9 @@ func cmdDiffs(args []string) error {
 	ds, err := st.FileDiffs(parseSince(*since), "", 200)
 	if err != nil {
 		return err
+	}
+	if *asJSON {
+		return json.NewEncoder(os.Stdout).Encode(ds)
 	}
 	for _, d := range ds {
 		who := ""

@@ -1,0 +1,25 @@
+{
+  "_about": "What really happens in e2e/demo-scenario.sh, written from the script, not from Ghostline's output. e2e/grade checks Ghostline's report against it.",
+  "ssh_from": "10.0.0.5",
+  "secrets": ["supersecret123", "abcdef123456"],
+  "changes": [
+    {"id": "listener-8088", "what": "web server opens tcp/8088", "alert_kind": "listener", "match": "tcp/8088",
+     "human": true, "command": "python3 -m http.server 8088", "min_severity": "warning"},
+    {"id": "web-server-app", "what": "the same web server, as a new app", "alert_kind": "app", "match": "python:http.server",
+     "human": true, "command": "python3 -m http.server 8088", "min_severity": "warning"},
+    {"id": "cron-curl-bash", "what": "root crontab gets a curl | bash line", "alert_kind": "cron", "match": "198.51.100.66/x.sh",
+     "human": true, "command": "crontabs/root", "min_severity": "critical"},
+    {"id": "ssh-key", "what": "SSH key appended to root's authorized_keys", "alert_kind": "sshkey", "match": "demo-key@ghostline-test",
+     "human": true, "command": "authorized_keys", "min_severity": "critical"},
+    {"id": "sshd-config", "what": "sshd_config port changed with sed", "diff_path": "/etc/ssh/sshd_config",
+     "human": true, "command": "sed -i 's/^#Port 22/Port 2222/'"},
+    {"id": "sync-agent", "what": "downloaded tool started from /opt/acme", "alert_kind": "app", "match": "sync-agent",
+     "human": true, "command": "/opt/acme/sync-agent 600", "min_severity": "warning"},
+    {"id": "planted-cron", "what": "background job with no terminal writes /etc/cron.d/sysupdate", "alert_kind": "cron", "match": "/tmp/.cache/kworker",
+     "human": false, "min_severity": "critical"},
+    {"id": "planted-cron-file", "what": "the same planted file, as a file change", "diff_path": "/etc/cron.d/sysupdate",
+     "human": false},
+    {"id": "hidden-binary", "what": "/tmp/.cache/kworker runs, named like a kernel thread", "alert_kind": "app", "match": "/tmp/.cache/kworker",
+     "human": false, "min_severity": "critical"}
+  ]
+}
