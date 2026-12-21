@@ -1,0 +1,33 @@
+VERSION ?= $(shell git describe --tags --always 2>/dev/null || echo dev)
+LDFLAGS := -s -w -X main.version=$(VERSION)
+
+.PHONY: build bpf test e2e lint clean release
+
+build:
+	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/ghostline ./cmd/ghostline
+
+# Rebuild the eBPF object (needs clang and libbpf headers). The .o is committed
+# so a normal build does not need clang.
+bpf:
+	clang -O2 -g -target bpf -D__TARGET_ARCH_x86 -I/usr/include/$(shell uname -m)-linux-gnu \
+		-c internal/ebpf/bpf/ghostline.bpf.c -o internal/ebpf/bpf/ghostline.bpf.o
+
+test:
+	go test ./...
+
+# End-to-end tests need root (eBPF, fanotify, real shells). Run with sudo.
+e2e: build
+	GHOSTLINE_E2E=1 go test -count=1 -v ./e2e/...
+
+lint:
+	go vet ./...
+	gofmt -l . | (! grep .)
+
+release:
+	for arch in amd64 arm64; do \
+		CGO_ENABLED=0 GOOS=linux GOARCH=$$arch go build -trimpath -ldflags "$(LDFLAGS)" -o dist/ghostline-linux-$$arch ./cmd/ghostline && \
+		(cd dist && sha256sum ghostline-linux-$$arch > ghostline-linux-$$arch.sha256); \
+	done
+
+clean:
+	rm -rf bin dist
