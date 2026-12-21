@@ -6,6 +6,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/DhruvP2205/ghostline/internal/model"
 )
 
 func TestParseProcNet(t *testing.T) {
@@ -151,10 +154,19 @@ func TestProcessCmdlineIsMasked(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { cmd.Process.Kill(); cmd.Wait() }()
+	// Right after fork the child may not have exec'd yet, so its cmdline is
+	// still empty or the parent's: wait until it shows the real arguments.
 	fs := FS{}
-	p, ok := fs.Process(cmd.Process.Pid, fs.BootTime())
-	if !ok {
-		t.Fatal("process not read")
+	var p model.Process
+	for i := 0; i < 200; i++ {
+		var ok bool
+		if p, ok = fs.Process(cmd.Process.Pid, fs.BootTime()); ok && strings.Contains(p.Cmdline, "sleep 5") {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !strings.Contains(p.Cmdline, "sleep 5") {
+		t.Fatalf("process cmdline never appeared: %q", p.Cmdline)
 	}
 	if strings.Contains(p.Cmdline, "hunter2xyz") || strings.Contains(p.Cmdline, "abcdef123456") || !strings.Contains(p.Cmdline, "****") {
 		t.Fatalf("secrets not masked: %q", p.Cmdline)

@@ -7,7 +7,7 @@ Every number in the README, where it comes from, and how to reproduce it. If a n
 `evidence/SHA256SUMS` lists the SHA-256 of every evidence file. Its own SHA-256 is:
 
 ```
-971c85991cb44c145ae2e9a2b0cadb1a97d9881c4b9fe7cb4c75c35cc872f0b0  evidence/SHA256SUMS
+b7f1c80dad386deb196070957e5a8fdbb57cc98f9cb271769f3b10720a055f64  evidence/SHA256SUMS
 ```
 
 Check with `sha256sum evidence/SHA256SUMS` and `cd evidence && sha256sum -c SHA256SUMS`. Re-running `sudo make evidence` produces new traces and a new digest, because the traces hold run times, dates, process ids and one-time tokens.
