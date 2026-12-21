@@ -1,0 +1,6 @@
+{
+  "name": "ghostline-ui-check",
+  "private": true,
+  "description": "Clicks through every dashboard page and action in headless Chrome",
+  "dependencies": { "puppeteer-core": "24.x" }
+}

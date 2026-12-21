@@ -90,10 +90,10 @@ func (d *Docker) Containers() ([]model.Container, error) {
 	return out, nil
 }
 
-// StackOf picks the group a container belongs to from labels Docker,
-// Compose and Kubernetes already set.
+// StackOf picks the group a container belongs to from the labels Docker
+// Compose and Swarm (docker stack deploy) already set.
 func StackOf(labels map[string]string) string {
-	for _, k := range []string{"com.docker.compose.project", "io.kubernetes.pod.name", "com.docker.stack.namespace"} {
+	for _, k := range []string{"com.docker.compose.project", "com.docker.stack.namespace"} {
 		if v := labels[k]; v != "" {
 			return v
 		}

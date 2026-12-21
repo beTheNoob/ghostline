@@ -77,6 +77,7 @@ func cmdAgent(args []string) error {
 	defer cancel()
 
 	notifier := notify.New(cfg, host)
+	notifier.AuditHead = st.AuditHead
 	notifier.Start(ctx)
 	defer notifier.Stop()
 

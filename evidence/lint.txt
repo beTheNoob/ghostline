@@ -1,0 +1,4 @@
+make[1]: Entering directory '/tmp/gl/work/ghostline'
+go vet ./...
+gofmt -l . | (! grep .)
+make[1]: Leaving directory '/tmp/gl/work/ghostline'

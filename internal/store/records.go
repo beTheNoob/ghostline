@@ -338,13 +338,17 @@ type Description struct {
 // SetDescription saves (or, with empty text, deletes) a description.
 func (s *Store) SetDescription(key, text, by string) error {
 	text = strings.TrimSpace(text)
+	var err error
 	if text == "" {
-		_, err := s.DB.Exec(`DELETE FROM descriptions WHERE key=?`, key)
+		_, err = s.DB.Exec(`DELETE FROM descriptions WHERE key=?`, key)
+	} else {
+		_, err = s.DB.Exec(`INSERT INTO descriptions (key, text, author, ts) VALUES (?,?,?,?)
+		ON CONFLICT(key) DO UPDATE SET text=excluded.text, author=excluded.author, ts=excluded.ts`, key, text, by, time.Now().UnixMilli())
+	}
+	if err != nil {
 		return err
 	}
-	_, err := s.DB.Exec(`INSERT INTO descriptions (key, text, author, ts) VALUES (?,?,?,?)
-		ON CONFLICT(key) DO UPDATE SET text=excluded.text, author=excluded.author, ts=excluded.ts`, key, text, by, time.Now().UnixMilli())
-	return err
+	return s.Audit("description", key, map[string]string{"text": text, "by": by})
 }
 
 // FindDescription returns the first description found for keys, in order.

@@ -121,7 +121,25 @@ func TestDockerProxyStack(t *testing.T) {
 	if s := StackOf(map[string]string{"com.docker.compose.project": "shop"}); s != "shop" {
 		t.Errorf("compose project: %q", s)
 	}
-	if s := StackOf(map[string]string{"io.kubernetes.pod.name": "api-7d9"}); s != "api-7d9" {
-		t.Errorf("k8s pod: %q", s)
+	// Kubernetes pods are not read: modern clusters run on containerd, not
+	// the Docker API, so a pod label here would be a promise we cannot keep.
+	if s := StackOf(map[string]string{"io.kubernetes.pod.name": "api-7d9"}); s != "" {
+		t.Errorf("k8s pod label should not group: %q", s)
+	}
+}
+
+func TestStackOf(t *testing.T) {
+	cases := map[string]map[string]string{
+		"shop":      {"com.docker.compose.project": "shop", "com.docker.compose.service": "web"},
+		"shopswarm": {"com.docker.stack.namespace": "shopswarm"},
+		"":          {"maintainer": "someone"},
+	}
+	for want, labels := range cases {
+		if got := StackOf(labels); got != want {
+			t.Errorf("StackOf(%v) = %q, want %q", labels, got, want)
+		}
+	}
+	if got := StackOf(nil); got != "" {
+		t.Errorf("StackOf(nil) = %q", got)
 	}
 }

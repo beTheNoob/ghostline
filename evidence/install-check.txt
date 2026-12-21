@@ -1,0 +1,38 @@
+== systemd
+PASS  install exit 0
+PASS  service active
+PASS  service enabled at boot
+PASS  dashboard listening on 127.0.0.1:7717
+PASS  status says running
+PASS  doctor sees systemd
+PASS  bash login shell command captured
+PASS  zsh login shell command captured
+PASS  su - root shell command captured
+PASS  SSH source recorded
+PASS  stop/gap reported after restart
+PASS  systemd restarted the killed agent
+PASS  uninstall --purge exit 0
+PASS  unit removed
+PASS  binary removed
+PASS  config and data removed
+PASS  hooks removed from rc files
+PASS  service gone
+== openrc
+PASS  install exit 0
+PASS  installer chose OpenRC
+PASS  service started
+PASS  service enabled at boot (default runlevel)
+PASS  dashboard listening on 127.0.0.1:7717
+PASS  status says running
+PASS  doctor sees OpenRC
+PASS  bash login shell command captured
+PASS  zsh login shell command captured
+PASS  SSH source recorded
+PASS  stop/gap reported after restart
+PASS  supervise-daemon restarted the killed agent
+PASS  uninstall --purge exit 0
+PASS  init script removed
+PASS  binary removed
+PASS  config and data removed
+PASS  hooks removed from rc files
+PASS  no agent left running

@@ -1,0 +1,31 @@
+PASS  token removed from the address bar after login
+PASS  overview tiles render
+PASS  map draws nodes (13 svg groups)
+PASS  time slider loads a past map (/api/map?at=...)
+PASS  slider label leaves "Live" when scrubbed back
+PASS  replay starts (button now "■ Stop")
+PASS  Live button returns to the live map
+PASS  Approve button clicked
+PASS  alert #11 is approved (status approved)
+PASS  decided_by is set by the server: "dashboard (172.17.0.1)"
+PASS  note saved with the decision
+PASS  Reopen button clicked
+PASS  reopened (status open)
+PASS  Snooze button clicked
+PASS  snoozed (status snoozed)
+PASS  Reject button clicked
+PASS  rejected (status rejected)
+PASS  describe button opens the editor
+PASS  Save description clicked
+PASS  description saved and served by /api/explain
+PASS  Send test alert posts /api/alert-test (200)
+PASS  ticked 3 commands in the timeline
+PASS  runbook created from the timeline (1 -> 2)
+PASS  both exports return 200 (/api/runbooks/2/export?format=md, /api/runbooks/2/export?format=sh)
+PASS  health page lists the checks
+PASS  health page shows the audit log chain intact
+PASS  theme toggles (light -> dark)
+PASS  a wrong token shows the login box
+PASS  no 5xx API responses (94 requests)
+PASS  no JavaScript errors
+UI CHECK: 30 passed, 0 failed

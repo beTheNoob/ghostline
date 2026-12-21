@@ -7,30 +7,35 @@ Every number in the README, where it comes from, and how to reproduce it. If a n
 `evidence/SHA256SUMS` lists the SHA-256 of every evidence file. Its own SHA-256 is:
 
 ```
-cd408aaf1b09a93077f79428313891210028ef1f8b500ad79e9fe37e79ef492a  evidence/SHA256SUMS
+98964dc674539ac7d09ab30a57591d4fe61a99a98fdcbe191259fe663686da96  evidence/SHA256SUMS
 ```
 
-Check with `sha256sum evidence/SHA256SUMS` and `cd evidence && sha256sum -c SHA256SUMS`. Re-running `sudo make evidence` produces new traces and a new digest, because the traces hold run times and process ids.
+Check with `sha256sum evidence/SHA256SUMS` and `cd evidence && sha256sum -c SHA256SUMS`. Re-running `sudo make evidence` produces new traces and a new digest, because the traces hold run times, dates, process ids and one-time tokens.
 
 ## Claims
 
 | # | Claim | Number | Source | Reproduce |
 |---|---|---|---|---|
-| 1 | Ground-truth changes attributed correctly | 9 of 9, in each of 3 runs | `evidence/grade-1.md`, `grade-2.md`, `grade-3.md`, line starting `GRADE ghostline` | `sudo make evidence` |
+| 1 | Ground-truth changes attributed correctly | 9 of 9, in each of 3 runs, and 9 of 9 with eBPF on | `evidence/grade-1.md`, `grade-2.md`, `grade-3.md`, `grade-ebpf.md`, line starting `GRADE ghostline` | `sudo make evidence` |
 | 2 | Changes with no human behind them reported as "no human session" | 3 of 3 (planted cron alert, planted cron file diff, hidden binary) | rows `planted-cron`, `planted-cron-file`, `hidden-binary` in each grade file | same |
 | 3 | Unsafe attributions (blaming a person for a change no person made, or the wrong person or command) | 0 | `GRADE ghostline` line | same |
 | 4 | Planted secrets in Ghostline's output | 0 | `GRADE ghostline` line; the grader searches everything before `== baseline-json` | same |
-| 5 | Alerts not tied to a ground-truth change | 1 per run: "New app: sleep", marked no human session | "Alerts not tied to a ground-truth change" in each grade file | same |
+| 5 | Alerts not tied to a ground-truth change | 1 per run ("New app: sleep"); 2 with eBPF on (also "New app: python"). All marked no human session | "Alerts not tied to a ground-truth change" in each grade file | same |
 | 6 | Baseline: changes traced to who and from where | 0 of 9 | `GRADE baseline` line | same |
 | 7 | Baseline: human commands present in root's shell history | 6 of 6, with no link to the change and no SSH source | "Baseline" block in each grade file | same |
 | 8 | Baseline: planted secrets in plain text in shell history | 2 | `GRADE baseline` line | same |
-| 9 | Tests | 54 test functions; all 13 test packages pass | `evidence/unit-tests.txt` (`go test ./...`; the container demo is skipped there and run separately as claims 1 to 8) | `make test` |
-| 10 | Only install and `rpm -qf` start processes | 2 allowed files, 0 others | `e2e/guardrail_test.go` | `go test -run TestOnlyKnownProcessLaunches ./e2e/` |
-| 11 | Build time from an empty module and build cache | about 28 s (including the Go 1.26 toolchain download) on the evidence machine | measured once, not in `evidence/` | `GOMODCACHE=$(mktemp -d) GOCACHE=$(mktemp -d) time make build` |
-| 12 | One demo run | about 55 s | measured three times by `make evidence` | `time sudo e2e/run-demo.sh` |
-| 13 | Cost | $0: no paid APIs, no model calls, no accounts | n/a | n/a |
+| 9 | Service install checks | 36 of 36: 18 under systemd (Ubuntu 24.04) and 18 under OpenRC (Alpine), covering install, bash and zsh capture (and `su -` under systemd), SSH source, restart gap, kill and restart, uninstall | `evidence/install-check.txt` | `sudo make install-check` |
+| 10 | CLI checks, good and hostile input, for every command except install, uninstall and agent (those are in claim 9) | 87 of 87 | `evidence/cli-check.txt` | `sudo make cli-check` |
+| 11 | Dashboard checks in headless Chrome | 30 of 30 | `evidence/ui-check.txt` | `sudo make ui-check` |
+| 12 | Audit log tampering caught | 7 of 7 cases: edited data, kind and time, deleted entry, re-linked chain (`TestAuditDetectsTampering`), truncation and rewrite against an anchor (`TestAuditAnchorsCatchTruncationAndRewrite`); plus the demo catching an edited copy | `internal/store/audit_test.go`; `== audit log` in each demo trace | `go test -run Audit ./internal/store/` |
+| 13 | Tests | 62 test functions; all 14 test packages pass with the race detector | `evidence/unit-tests.txt` (`go test -race ./...`; the container demo is skipped there and run separately as claims 1 to 8) | `make test` |
+| 14 | eBPF probes load and see exec and connect on a live kernel | pass | `evidence/ebpf-tests.txt` | `sudo GHOSTLINE_E2E=1 go test ./internal/ebpf/` |
+| 15 | Only install and `rpm -qf` start processes | 2 allowed files, 0 others | `e2e/guardrail_test.go` | `go test -run TestOnlyKnownProcessLaunches ./e2e/` |
+| 16 | Build time from an empty module and build cache | about 35 s, including module downloads, on the evidence machine | measured once, not in `evidence/` | `GOMODCACHE=$(mktemp -d) GOCACHE=$(mktemp -d) make build` |
+| 17 | One demo run | about 1 minute (56 s measured once) | measured, not in `evidence/` | `time sudo e2e/run-demo.sh` |
+| 18 | Cost | $0: no paid APIs, no model calls, no accounts | n/a | n/a |
 
-Environment for these runs: `evidence/environment.txt` (Go 1.26.0, Linux 6.18, Docker 29.9).
+Environment for these runs: `evidence/environment.txt` (Go 1.26.0, Linux 6.18, Docker 29.9, Node 22).
 
 ## What the evidence contains that looks like a secret
 
@@ -38,6 +43,7 @@ Environment for these runs: `evidence/environment.txt` (Go 1.26.0, Linux 6.18, D
 - Each trace prints a dashboard token (`#token=...`). It belonged to a throwaway container that no longer exists.
 - The SSH public key `demo-key@ghostline-test` is a public key made for the demo. There is no private key in the repository.
 - Test files contain fake tokens in the shape of GitHub and AWS keys, used to test masking.
+- Traces show the real date and time each run happened. They are left as recorded.
 
 ## How the grade is computed
 

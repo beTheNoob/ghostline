@@ -11,7 +11,12 @@ if [ -n "${KEEP:-}" ]; then
 else
   extra=(--rm)
 fi
+# BIN and PLATFORM run another build or platform, e.g. a binary under emulation
+#   (BIN=path/to/ghostline PLATFORM=linux/arm64; not supported: under emulation every process looks like qemu).
+# EBPF=on runs the agent with its eBPF probes instead of /proc polling only.
+BIN="${BIN:-bin/ghostline}"
 docker run "${extra[@]}" --privileged --hostname demo-server \
-  -v "$PWD/bin/ghostline:/usr/local/bin/ghostline:ro" \
+  ${PLATFORM:+--platform "$PLATFORM"} -e EBPF="${EBPF:-off}" \
+  -v "$PWD/$BIN:/usr/local/bin/ghostline:ro" \
   -v "$PWD/e2e/demo-scenario.sh:/demo.sh:ro" \
   python:3.12-slim bash -c 'apt-get -qq update >/dev/null 2>&1 && apt-get -qq install -y curl >/dev/null 2>&1; bash /demo.sh'

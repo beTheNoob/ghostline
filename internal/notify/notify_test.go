@@ -194,3 +194,32 @@ func TestReceiverHeartbeat(t *testing.T) {
 		t.Fatalf("got %+v", msgs)
 	}
 }
+
+// Every channel carries the audit log head, so copies of it live off the box.
+func TestAuditHeadTravelsWithAlerts(t *testing.T) {
+	r := &Receiver{}
+	srv := httptest.NewServer(r)
+	defer srv.Close()
+	head := "42:" + strings.Repeat("ab", 32)
+	d := &Dispatcher{Retries: 1, Backoff: time.Millisecond, Host: "web-1", AuditHead: func() string { return head },
+		Channels: []Channel{&Webhook{Cfg: config.Webhook{URL: srv.URL + "/hook"}}}}
+	for ch, err := range d.SendNow(context.Background(), "alert.new", SampleAlert()) {
+		if err != nil {
+			t.Fatalf("%s: %v", ch, err)
+		}
+	}
+	m := r.Messages()
+	if len(m) != 1 || m[0].Headers["X-Ghostline-Audit-Head"] != head || !strings.Contains(m[0].Body, `"audit_head":"`+head+`"`) {
+		t.Fatalf("webhook without the audit head: %+v", m)
+	}
+	p := Payload{Event: "alert.new", Host: "web-1", Time: time.Now(), Alert: SampleAlert(), AuditHead: head}
+	if !strings.Contains(Text(p), head) || !strings.Contains(string(BuildEmail("a@x", []string{"b@x"}, p)), "X-Ghostline-Audit-Head: "+head) {
+		t.Errorf("email without the audit head")
+	}
+	for _, f := range []string{"slack", "discord"} {
+		b, _ := (&Webhook{Cfg: config.Webhook{Format: f}}).Body(p)
+		if !strings.Contains(string(b), head) {
+			t.Errorf("%s message without the audit head: %s", f, b)
+		}
+	}
+}

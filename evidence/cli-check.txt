@@ -1,0 +1,89 @@
+PASS  ok   ghostline version                                            exit 0
+PASS  ok   ghostline help                                               exit 0
+PASS  ok   ghostline status                                             exit 0
+PASS  ok   ghostline doctor                                             exit 0
+PASS  ok   ghostline web                                                exit 0
+PASS  ok   ghostline scan                                               exit 0
+PASS  ok   ghostline scan --json                                        exit 0
+PASS  ok   ghostline alerts                                             exit 0
+PASS  ok   ghostline alerts --all                                       exit 0
+PASS  ok   ghostline alerts --json                                      exit 0
+PASS  ok   ghostline alerts --status rejected                           exit 0
+PASS  ok   ghostline show 9                                             exit 0
+PASS  ok   ghostline fix 9                                              exit 0
+PASS  ok   ghostline snooze 11 --for 4h                                 exit 0
+PASS  ok   ghostline reopen 11                                          exit 0
+PASS  ok   ghostline approve 11 --scope exact --for 1h --note cli check exit 0
+PASS  ok   ghostline reopen 11                                          exit 0
+PASS  ok   ghostline approve 2 --scope app --for 7d                     exit 0
+PASS  ok   ghostline reopen 2                                           exit 0
+PASS  ok   ghostline reject 11 --note cli check                         exit 0
+PASS  ok   ghostline reopen 11                                          exit 0
+PASS  ok   ghostline timeline --since 1h                                exit 0
+PASS  ok   ghostline commands --since 1h                                exit 0
+PASS  ok   ghostline commands --all --user root                         exit 0
+PASS  ok   ghostline diffs --since 1h                                   exit 0
+PASS  ok   ghostline diffs --json                                       exit 0
+PASS  ok   ghostline diff 1                                             exit 0
+PASS  ok   ghostline runbook create --title CLI check 1-3               exit 0
+PASS  ok   ghostline runbook list                                       exit 0
+PASS  ok   ghostline runbook show 1                                     exit 0
+PASS  ok   ghostline runbook export 1 --format md                       exit 0
+PASS  ok   ghostline runbook export 1 --format sh                       exit 0
+PASS  ok   ghostline baseline                                           exit 0
+PASS  ok   ghostline explain kworker                                    exit 0
+PASS  ok   ghostline explain 1                                          exit 0
+PASS  ok   ghostline whatis python3                                     exit 0
+PASS  ok   ghostline describe sync-agent set by the CLI check           exit 0
+PASS  ok   ghostline describe /opt/acme/sync-agent per file             exit 0
+PASS  ok   ghostline describe --list                                    exit 0
+PASS  ok   ghostline describe sync-agent                                exit 0
+PASS  ok   ghostline rules                                              exit 0
+PASS  ok   ghostline hook bash                                          exit 0
+PASS  ok   ghostline hook zsh                                           exit 0
+PASS  ok   ghostline alert test                                         exit 0
+PASS  ok   ghostline audit                                              exit 0
+PASS  ok   ghostline audit list --json                                  exit 0
+PASS  ok   ghostline audit head                                         exit 0
+PASS  ok   ghostline audit verify                                       exit 0
+PASS  ok   ghostline audit verify --anchor 54:cc866392c5c8137220f4854e2 exit 0
+--- bad input
+PASS  err  ghostline                                                    exit 2
+PASS  err  ghostline nosuchcommand                                      exit 2
+PASS  err  ghostline show                                               exit 1
+PASS  err  ghostline show abc                                           exit 1
+PASS  err  ghostline show 99999                                         exit 1
+PASS  err  ghostline approve                                            exit 1
+PASS  err  ghostline approve abc                                        exit 1
+PASS  err  ghostline approve 99999                                      exit 1
+PASS  err  ghostline approve 11 --scope nonsense                        exit 1
+PASS  err  ghostline approve 11 --scope dest                            exit 1
+PASS  err  ghostline approve 11 --for banana                            exit 1
+PASS  err  ghostline snooze 11 --for -5h                                exit 1
+PASS  err  ghostline snooze 11 --for 0                                  exit 1
+PASS  err  ghostline approve 11 --for 99999d                            exit 1
+PASS  err  ghostline timeline --since banana                            exit 2
+PASS  err  ghostline commands --since 99999999h                         exit 2
+PASS  err  ghostline diff                                               exit 1
+PASS  err  ghostline diff 99999                                         exit 1
+PASS  err  ghostline fix 99999                                          exit 1
+PASS  err  ghostline runbook show 99999                                 exit 1
+PASS  err  ghostline runbook export 1 --format pdf                      exit 1
+PASS  err  ghostline runbook nonsense                                   exit 1
+PASS  err  ghostline runbook create --title T                           exit 1
+PASS  err  ghostline runbook create --title T 99999                     exit 1
+PASS  err  ghostline runbook create --title T abc                       exit 1
+PASS  err  ghostline runbook create --title T 9-3                       exit 1
+PASS  err  ghostline explain                                            exit 1
+PASS  err  ghostline explain 999999                                     exit 1
+PASS  err  ghostline explain ../../etc/passwd                           exit 1
+PASS  err  ghostline describe onlyname                                  exit 1
+PASS  err  ghostline baseline relearn --for banana                      exit 1
+PASS  err  ghostline alert                                              exit 1
+PASS  err  ghostline alert nonsense                                     exit 1
+PASS  err  ghostline audit nonsense                                     exit 1
+PASS  err  ghostline audit verify --anchor nonsense                     exit 1
+PASS  err  ghostline audit verify --anchor 1:00000000000000000000000000 exit 3
+PASS  err  ghostline audit verify --db /nonexistent.db                  exit 1
+PASS  err  ghostline test-receiver --http 127.0.0.1:notaport --smtp     exit 1
+CLI CHECK: 87 passed, 0 failed

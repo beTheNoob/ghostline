@@ -1,32 +1,59 @@
 #!/usr/bin/env bash
-# Records the evidence behind the numbers in README.md and CLAIMS.md:
-# unit tests, RUNS demo runs in a throwaway container, and the independent
-# grade of each run. Usage: sudo make evidence   (RUNS=3 by default)
-# Files in evidence/ are overwritten, never deleted.
-set -euo pipefail
+# Records the evidence behind every number in README.md and CLAIMS.md.
+# Usage: sudo make evidence   (RUNS=3 graded demo runs by default)
+# Needs root, Docker, Node 18+ and Chrome. Files in evidence/ are
+# overwritten, never deleted. Set EXTRA_CA / REGISTRY as for install-check.
+set -uo pipefail
 cd "$(dirname "$0")/.."
 RUNS="${RUNS:-3}"
 out=evidence
 mkdir -p "$out"
+fail=0
+step() { echo "== $1"; }
+record() { # record <name> <file> <command...>: run, keep the output, note failure
+  local name=$1 file=$2; shift 2
+  if "$@" > "$out/$file" 2>&1; then echo "   pass  $name"; else echo "   FAIL  $name (see $out/$file)"; fail=1; fi
+}
 
 {
   echo "go: $(go version)"
   echo "kernel: $(uname -sr)"
   echo "docker: $(docker version --format '{{.Server.Version}}' 2>/dev/null || echo none)"
+  echo "node: $(node --version 2>/dev/null || echo none)"
   echo "commit: $(git rev-parse HEAD 2>/dev/null || echo 'not a git checkout')"
 } > "$out/environment.txt"
 
-go test -count=1 ./... > "$out/unit-tests.txt" 2>&1 || { cat "$out/unit-tests.txt"; exit 1; }
+step "lint and unit tests (race detector on)"
+record lint lint.txt make lint
+record "unit tests" unit-tests.txt go test -race -count=1 ./...
 make build >/dev/null
 
-fail=0
+step "graded demo runs"
 for i in $(seq 1 "$RUNS"); do
-  echo "demo run $i of $RUNS"
-  bash e2e/run-demo.sh > "$out/demo-trace-$i.txt" 2>&1 || fail=1
-  go run ./e2e/grade e2e/ground-truth.json "$out/demo-trace-$i.txt" > "$out/grade-$i.md" 2>&1 || fail=1
-  grep '^GRADE' "$out/grade-$i.md"
+  record "demo run $i" "demo-trace-$i.txt" bash e2e/run-demo.sh
+  record "grade run $i" "grade-$i.md" go run ./e2e/grade e2e/ground-truth.json "$out/demo-trace-$i.txt"
+  grep '^GRADE' "$out/grade-$i.md" | sed 's/^/   /'
 done
+record "demo run with eBPF on" demo-trace-ebpf.txt env EBPF=on bash e2e/run-demo.sh
+record "grade eBPF run" grade-ebpf.md go run ./e2e/grade e2e/ground-truth.json "$out/demo-trace-ebpf.txt"
+grep '^GRADE' "$out/grade-ebpf.md" | sed 's/^/   /'
 
-(cd "$out" && sha256sum environment.txt unit-tests.txt demo-trace-*.txt grade-*.md > SHA256SUMS)
+step "eBPF probes on this kernel"
+record "eBPF live probes" ebpf-tests.txt env GHOSTLINE_E2E=1 go test -count=1 -v -run TestLiveProbes ./internal/ebpf/
+
+step "service install under systemd and OpenRC"
+record "install check" install-check.txt e2e/install-check/run.sh
+grep -cE '^PASS' "$out/install-check.txt" | sed 's/^/   checks passed: /'
+
+step "every CLI command, good and bad input"
+record "CLI check" cli-check.txt e2e/cli-check/run.sh
+grep '^CLI CHECK' "$out/cli-check.txt" | sed 's/^/   /'
+
+step "every dashboard page and button in Chrome"
+record "UI check" ui-check.txt e2e/ui-check/run.sh
+grep '^UI CHECK' "$out/ui-check.txt" | sed 's/^/   /'
+
+(cd "$out" && sha256sum environment.txt lint.txt unit-tests.txt demo-trace-*.txt grade-*.md ebpf-tests.txt \
+  install-check.txt cli-check.txt ui-check.txt > SHA256SUMS)
 echo "evidence digest: $(sha256sum "$out/SHA256SUMS" | cut -d' ' -f1)"
 exit "$fail"

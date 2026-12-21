@@ -148,7 +148,70 @@ func TestParseFor(t *testing.T) {
 			t.Errorf("ParseFor(%q) = %v, %v", in, got, err)
 		}
 	}
-	if _, err := ParseFor("soon"); err == nil {
-		t.Errorf("ParseFor(soon) should fail")
+	for _, bad := range []string{"soon", "-5h", "0", "0s", "-1d", "99999999h", "99999d", "d", "1.5d"} {
+		if _, err := ParseFor(bad); err == nil {
+			t.Errorf("ParseFor(%q) should fail", bad)
+		}
+	}
+}
+
+// TestHostileInput checks that malformed requests are refused with a 4xx and
+// change nothing, instead of being read as "no options".
+func TestHostileInput(t *testing.T) {
+	srv, _ := setup(t)
+	raw := func(method, path, body string) int {
+		req, _ := http.NewRequest(method, srv.URL+path, strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer tok")
+		req.Header.Set("X-Ghostline", "1")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	cases := []struct {
+		method, path, body string
+		want               int
+	}{
+		{"GET", "/api/map?at=banana", "", 400},
+		{"GET", "/api/timeline?since=banana", "", 400},
+		{"GET", "/api/timeline?until=-5h", "", 400},
+		{"GET", "/api/commands?since=banana", "", 400},
+		{"GET", "/api/commands?session=abc", "", 400},
+		{"GET", "/api/diffs?since=banana", "", 400},
+		{"GET", "/api/alerts/abc", "", 400},
+		{"GET", "/api/diffs/abc", "", 400},
+		{"GET", "/api/runbooks/99999", "", 404},
+		{"POST", "/api/alerts/99999/approve", "", 404},
+		{"POST", "/api/alerts/1/approve", "{not json", 400},
+		{"POST", "/api/alerts/1/approve", `{"scope":"nonsense"}`, 400},
+		{"POST", "/api/alerts/1/snooze", `{"for":"-5h"}`, 400},
+		{"POST", "/api/alerts/1/approve", strings.Repeat("a", 1<<17), 400},
+		{"POST", "/api/runbooks", `{"title":"empty"}`, 400},
+		{"POST", "/api/runbooks", `{bad`, 400},
+		{"PUT", "/api/runbooks/99999", `{"title":"t"}`, 404},
+		{"DELETE", "/api/runbooks/99999", "", 404},
+	}
+	for _, c := range cases {
+		if got := raw(c.method, c.path, c.body); got != c.want {
+			t.Errorf("%s %s %.30q: got %d, want %d", c.method, c.path, c.body, got, c.want)
+		}
+	}
+	// Nothing above may have decided an alert.
+	_, b := do(t, "GET", srv.URL+"/api/alerts?status=approved", "tok", nil)
+	if strings.Contains(string(b), `"status":"approved"`) {
+		t.Errorf("a refused request approved an alert: %s", b)
+	}
+	// The client cannot choose who the decision is recorded as.
+	if got := raw("POST", "/api/alerts/1/approve", `{"by":"alice","for":"forever"}`); got != 400 {
+		t.Errorf("approve with bad for: got %d, want 400", got)
+	}
+	if got := raw("POST", "/api/alerts/1/approve", `{"by":"alice","note":"ok"}`); got != 200 {
+		t.Fatalf("approve: got %d, want 200", got)
+	}
+	_, b = do(t, "GET", srv.URL+"/api/alerts/1", "tok", nil)
+	if strings.Contains(string(b), "alice") || !strings.Contains(string(b), "dashboard (") {
+		t.Errorf("decider should be set by the server, got %s", b)
 	}
 }

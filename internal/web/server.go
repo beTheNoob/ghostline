@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net/http"
 	"sort"
@@ -125,21 +126,35 @@ func writeErr(w http.ResponseWriter, code int, err error) {
 	_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
 }
 
-func qTime(r *http.Request, name string, def time.Time) time.Time {
+func qTime(r *http.Request, name string, def time.Time) (time.Time, error) {
 	v := r.URL.Query().Get(name)
 	if v == "" {
-		return def
+		return def, nil
 	}
 	if n, err := strconv.ParseInt(v, 10, 64); err == nil {
-		return time.UnixMilli(n)
+		return time.UnixMilli(n), nil
 	}
-	if d, err := time.ParseDuration(v); err == nil {
-		return time.Now().Add(-d)
+	if d, err := time.ParseDuration(v); err == nil && d >= 0 {
+		return time.Now().Add(-d), nil
 	}
 	if t, err := time.Parse(time.RFC3339, v); err == nil {
-		return t
+		return t, nil
 	}
-	return def
+	return def, fmt.Errorf("bad %s %q (use unix milliseconds, a duration like 2h, or RFC 3339)", name, v)
+}
+
+// qTimes reads several time parameters and writes a 400 for the first bad one.
+func qTimes(w http.ResponseWriter, r *http.Request, names []string, defs []time.Time) ([]time.Time, bool) {
+	out := make([]time.Time, len(names))
+	for i, n := range names {
+		t, err := qTime(r, n, defs[i])
+		if err != nil {
+			writeErr(w, 400, err)
+			return nil, false
+		}
+		out[i] = t
+	}
+	return out, true
 }
 
 func pathID(r *http.Request) (int64, error) {
@@ -163,7 +178,11 @@ func (s *Server) getMap(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"map": m, "live": true, "hints": s.mapHints(m)})
 		return
 	}
-	at := qTime(r, "at", time.Now())
+	ts0, ok := qTimes(w, r, []string{"at"}, []time.Time{time.Now()})
+	if !ok {
+		return
+	}
+	at := ts0[0]
 	var m graph.Map
 	ts, ok, err := s.Store.SnapshotAt(at, &m)
 	if err != nil {
@@ -261,7 +280,6 @@ type decideBody struct {
 	Scope string `json:"scope"`
 	Note  string `json:"note"`
 	For   string `json:"for"`
-	By    string `json:"by"`
 }
 
 // ParseFor parses "7d", "12h", "30m".
@@ -269,15 +287,34 @@ func ParseFor(s string) (time.Duration, error) {
 	if s == "" {
 		return 0, nil
 	}
+	var d time.Duration
 	if strings.HasSuffix(s, "d") {
 		n, err := strconv.Atoi(strings.TrimSuffix(s, "d"))
 		if err != nil {
-			return 0, err
+			return 0, fmt.Errorf("bad duration %q (use 30m, 4h, 7d)", s)
 		}
-		return time.Duration(n) * 24 * time.Hour, nil
+		if n > maxForDays {
+			return 0, fmt.Errorf("duration %q is longer than %d days", s, maxForDays)
+		}
+		d = time.Duration(n) * 24 * time.Hour
+	} else {
+		var err error
+		if d, err = time.ParseDuration(s); err != nil {
+			return 0, fmt.Errorf("bad duration %q (use 30m, 4h, 7d)", s)
+		}
+		if d > maxForDays*24*time.Hour {
+			return 0, fmt.Errorf("duration %q is longer than %d days", s, maxForDays)
+		}
 	}
-	return time.ParseDuration(s)
+	if d <= 0 {
+		return 0, fmt.Errorf("duration %q must be positive", s)
+	}
+	return d, nil
 }
+
+// maxForDays caps approvals, snoozes and relearning. Ten years is "forever"
+// for a server, and the cap keeps the arithmetic far from overflow.
+const maxForDays = 3650
 
 func (s *Server) decide(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r)
@@ -285,17 +322,25 @@ func (s *Server) decide(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, err)
 		return
 	}
+	// An empty body means "no options"; anything else must be valid JSON,
+	// so a mangled request is refused instead of approving with defaults.
 	var b decideBody
-	_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&b)
-	dur, err := ParseFor(b.For)
-	if err != nil {
-		writeErr(w, 400, fmt.Errorf("bad duration %q", b.For))
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&b); err != nil && !errors.Is(err, io.EOF) {
+		writeErr(w, 400, fmt.Errorf("bad request body: %v", err))
 		return
 	}
-	by := b.By
-	if by == "" {
-		by = "dashboard (" + clientIP(r) + ")"
+	dur, err := ParseFor(b.For)
+	if err != nil {
+		writeErr(w, 400, err)
+		return
 	}
+	if _, err := s.Store.Alert(id); err != nil {
+		writeErr(w, 404, fmt.Errorf("alert %d not found", id))
+		return
+	}
+	// Who decided is set here, never by the client, so it cannot be forged
+	// through the API.
+	by := "dashboard (" + clientIP(r) + ")"
 	a, err := engine.Decide(s.Store, id, engine.Decision{Action: r.PathValue("action"), Scope: b.Scope, Note: b.Note, For: dur, By: by})
 	if err != nil {
 		writeErr(w, 400, err)
@@ -345,8 +390,11 @@ type TimelineItem struct {
 }
 
 func (s *Server) timeline(w http.ResponseWriter, r *http.Request) {
-	since := qTime(r, "since", time.Now().Add(-24*time.Hour))
-	until := qTime(r, "until", time.Now().Add(time.Minute))
+	tt, ok := qTimes(w, r, []string{"since", "until"}, []time.Time{time.Now().Add(-24 * time.Hour), time.Now().Add(time.Minute)})
+	if !ok {
+		return
+	}
+	since, until := tt[0], tt[1]
 	noise := r.URL.Query().Get("noise") == "1"
 	var items []TimelineItem
 	evs, _ := s.Store.Events(since, until, "", 1000)
@@ -373,10 +421,19 @@ func (s *Server) timeline(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) commands(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	f := store.CommandFilter{Since: qTime(r, "since", time.Time{}), Until: qTime(r, "until", time.Time{}), User: q.Get("user"),
+	tt, ok := qTimes(w, r, []string{"since", "until"}, []time.Time{{}, {}})
+	if !ok {
+		return
+	}
+	f := store.CommandFilter{Since: tt[0], Until: tt[1], User: q.Get("user"),
 		IncludeNoise: q.Get("noise") == "1", Search: q.Get("q"), Limit: 1000}
 	if v := q.Get("session"); v != "" {
-		f.SessionID, _ = strconv.ParseInt(v, 10, 64)
+		n, err := strconv.ParseInt(v, 10, 64)
+		if err != nil {
+			writeErr(w, 400, fmt.Errorf("bad session %q", v))
+			return
+		}
+		f.SessionID = n
 	}
 	cmds, err := s.Store.Commands(f)
 	if err != nil {
@@ -390,7 +447,11 @@ func (s *Server) commands(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) diffs(w http.ResponseWriter, r *http.Request) {
-	ds, err := s.Store.FileDiffs(qTime(r, "since", time.Time{}), r.URL.Query().Get("path"), 200)
+	tt, ok := qTimes(w, r, []string{"since"}, []time.Time{{}})
+	if !ok {
+		return
+	}
+	ds, err := s.Store.FileDiffs(tt[0], r.URL.Query().Get("path"), 200)
 	if err != nil {
 		writeErr(w, 500, err)
 		return
@@ -453,10 +514,20 @@ func (s *Server) saveRunbook(w http.ResponseWriter, r *http.Request) {
 		rb.Steps = runbook.FromCommands(rb.Title, cmds).Steps
 	}
 	if id := r.PathValue("id"); id != "" {
-		rb.ID, _ = strconv.ParseInt(id, 10, 64)
-		if old, err := s.Store.Runbook(rb.ID); err == nil {
-			rb.Created = old.Created
+		n, err := strconv.ParseInt(id, 10, 64)
+		if err != nil {
+			writeErr(w, 400, fmt.Errorf("bad id %q", id))
+			return
 		}
+		old, err := s.Store.Runbook(n)
+		if err != nil {
+			writeErr(w, 404, fmt.Errorf("runbook %d not found", n))
+			return
+		}
+		rb.ID, rb.Created = n, old.Created
+	} else if len(rb.Steps) == 0 {
+		writeErr(w, 400, errors.New("a new runbook needs steps or command_ids of captured commands"))
+		return
 	}
 	if err := s.Store.SaveRunbook(rb); err != nil {
 		writeErr(w, 500, err)
@@ -485,6 +556,10 @@ func (s *Server) deleteRunbook(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, err)
 		return
 	}
+	if _, err := s.Store.Runbook(id); err != nil {
+		writeErr(w, 404, fmt.Errorf("runbook %d not found", id))
+		return
+	}
 	if err := s.Store.DeleteRunbook(id); err != nil {
 		writeErr(w, 500, err)
 		return
@@ -504,7 +579,12 @@ func (s *Server) exportRunbook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := slug(rb.Title)
-	if r.URL.Query().Get("format") == "sh" {
+	format := r.URL.Query().Get("format")
+	if format != "" && format != "md" && format != "sh" {
+		writeErr(w, 400, fmt.Errorf("unknown format %q (use md or sh)", format))
+		return
+	}
+	if format == "sh" {
 		w.Header().Set("Content-Type", "text/x-shellscript; charset=utf-8")
 		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s.sh"`, name))
 		_, _ = w.Write([]byte(runbook.Script(rb)))

@@ -17,6 +17,7 @@ import (
 	"github.com/DhruvP2205/ghostline/internal/config"
 	"github.com/DhruvP2205/ghostline/internal/ebpf"
 	"github.com/DhruvP2205/ghostline/internal/install"
+	"github.com/DhruvP2205/ghostline/internal/store"
 )
 
 // Check is one line of the report.
@@ -158,6 +159,18 @@ func Run(cfg *config.Config, rt *Runtime) []Check {
 	// Database
 	if fi, err := os.Stat(cfg.DB); err == nil {
 		add("Database", "ok", fmt.Sprintf("%s (%.1f MB)", cfg.DB, float64(fi.Size())/1e6), "")
+		if st, err := store.Open(cfg.DB); err == nil {
+			r, err := st.VerifyAudit()
+			st.Close()
+			switch {
+			case err != nil:
+				add("Audit log", "warn", "could not check: "+err.Error(), "ghostline audit verify")
+			case r.OK:
+				add("Audit log", "ok", fmt.Sprintf("%d entries, hash chain intact. Head %s", r.Entries, short(r.Head)), "")
+			default:
+				add("Audit log", "fail", fmt.Sprintf("BROKEN at entry %d: %s", r.BrokenAt, r.Problem), "ghostline audit list --from "+fmt.Sprint(r.BrokenAt))
+			}
+		}
 	} else {
 		add("Database", "warn", cfg.DB+" not created yet (the agent creates it on start)", "")
 	}
@@ -206,4 +219,12 @@ func orDefault(s, d string) string {
 		return d
 	}
 	return s
+}
+
+// short trims a "seq:hash" head for display.
+func short(head string) string {
+	if len(head) > 24 {
+		return head[:24] + "…"
+	}
+	return head
 }

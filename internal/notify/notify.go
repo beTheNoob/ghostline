@@ -36,6 +36,10 @@ type Payload struct {
 	Time      time.Time    `json:"time"`
 	Alert     *model.Alert `json:"alert"`
 	Dashboard string       `json:"dashboard,omitempty"`
+	// AuditHead is the audit log's latest "seq:hash" when this was sent.
+	// Kept off the server, it lets `ghostline audit verify --anchor` prove
+	// the log was not rewritten afterwards.
+	AuditHead string `json:"audit_head,omitempty"`
 }
 
 // Channel delivers one payload.
@@ -53,6 +57,8 @@ type Dispatcher struct {
 	Retries  int
 	Backoff  time.Duration
 	Logf     func(string, ...any)
+	// AuditHead, when set, stamps every payload with the audit log head.
+	AuditHead func() string
 
 	queue chan Payload
 	wg    sync.WaitGroup
@@ -111,7 +117,7 @@ func (d *Dispatcher) Notify(event string, a *model.Alert) {
 	if d == nil || len(d.Channels) == 0 || a.Severity < d.MinSev || d.queue == nil {
 		return
 	}
-	p := Payload{Event: event, Host: d.Host, Time: time.Now(), Alert: a, Dashboard: d.Dash}
+	p := d.payload(event, a)
 	select {
 	case d.queue <- p:
 	default:
@@ -119,6 +125,14 @@ func (d *Dispatcher) Notify(event string, a *model.Alert) {
 			d.Logf("notify: queue full, dropping alert %d", a.ID)
 		}
 	}
+}
+
+func (d *Dispatcher) payload(event string, a *model.Alert) Payload {
+	p := Payload{Event: event, Host: d.Host, Time: time.Now(), Alert: a, Dashboard: d.Dash}
+	if d.AuditHead != nil {
+		p.AuditHead = d.AuditHead()
+	}
+	return p
 }
 
 // DecisionEvent names the event sent when a person decides on an alert.
@@ -146,7 +160,7 @@ func (d *Dispatcher) SendNow(ctx context.Context, event string, a *model.Alert) 
 	if d == nil || a.Severity < d.MinSev {
 		return out
 	}
-	p := Payload{Event: event, Host: d.Host, Time: time.Now(), Alert: a, Dashboard: d.Dash}
+	p := d.payload(event, a)
 	for _, ch := range d.Channels {
 		out[ch.Name()] = d.SendWithRetry(ctx, ch, p)
 	}
@@ -274,6 +288,9 @@ func Text(p Payload) string {
 		fmt.Fprintf(&b, "\nOpen: %s/#alert-%d\n", strings.TrimRight(p.Dashboard, "/"), a.ID)
 	}
 	fmt.Fprintf(&b, "\nApprove or reject: ghostline approve %d | ghostline reject %d\n", a.ID, a.ID)
+	if p.AuditHead != "" {
+		fmt.Fprintf(&b, "\nAudit log head: %s\nKeep this email. Later, `ghostline audit verify --anchor %s` proves the log was not rewritten since.\n", p.AuditHead, p.AuditHead)
+	}
 	return b.String()
 }
 
@@ -368,6 +385,9 @@ func BuildEmail(from string, to []string, p Payload) []byte {
 	subj := strings.NewReplacer("\r", " ", "\n", " ").Replace(Subject(p))
 	fmt.Fprintf(&b, "From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\n", from, strings.Join(to, ", "), subj, time.Now().Format(time.RFC1123Z))
 	fmt.Fprintf(&b, "MIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n")
+	if p.AuditHead != "" {
+		fmt.Fprintf(&b, "X-Ghostline-Audit-Head: %s\r\n", p.AuditHead)
+	}
 	fmt.Fprintf(&b, "X-Ghostline-Severity: %s\r\nX-Ghostline-Alert: %d\r\n\r\n", p.Alert.Severity, p.Alert.ID)
 	body := strings.ReplaceAll(Text(p), "\r\n", "\n")
 	body = strings.ReplaceAll(body, "\n.", "\n..") // dot-stuffing safety
@@ -417,6 +437,9 @@ func (w *Webhook) Body(p Payload) ([]byte, error) {
 	}
 	switch w.Cfg.Format {
 	case "slack":
+		if p.AuditHead != "" {
+			who += "\nAudit head: " + p.AuditHead
+		}
 		text := fmt.Sprintf("%s *%s* on `%s`: %s%s", icon, strings.ToUpper(a.Severity.String()), p.Host, a.Title, who)
 		if a.Fix != nil && len(a.Fix.Commands) > 0 {
 			text += "\nSuggested fix: ```" + strings.Join(a.Fix.Commands, "\n") + "```"
@@ -435,7 +458,7 @@ func (w *Webhook) Body(p Payload) ([]byte, error) {
 			"username": "Ghostline",
 			"embeds": []map[string]any{{
 				"title": truncate(icon+" "+a.Title, 250), "description": desc, "color": color,
-				"footer":    map[string]string{"text": p.Host + " · " + a.Severity.String()},
+				"footer":    map[string]string{"text": strings.TrimSuffix(p.Host+" · "+a.Severity.String()+" · audit "+p.AuditHead, " · audit ")},
 				"timestamp": p.Time.UTC().Format(time.RFC3339),
 			}},
 		})
@@ -457,6 +480,9 @@ func (w *Webhook) Send(ctx context.Context, p Payload) error {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "ghostline-webhook/1")
 	req.Header.Set("X-Ghostline-Event", p.Event)
+	if p.AuditHead != "" {
+		req.Header.Set("X-Ghostline-Audit-Head", p.AuditHead)
+	}
 	ts := strconv.FormatInt(time.Now().Unix(), 10)
 	req.Header.Set("X-Ghostline-Timestamp", ts)
 	if w.Cfg.Secret != "" {

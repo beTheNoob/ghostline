@@ -70,6 +70,9 @@ History
   baseline [list] | baseline relearn [--for 1h]
   explain <pid|name>                      what is this process, and should I worry? (plain words)
   describe <app|/path> "text" | --list    tell everyone what one of your own programs is
+  audit [list] [--from N] [--json]         the hash-chained record of alerts, decisions and descriptions
+  audit verify [--anchor seq:hash ...] [--db file]   check the chain; anchors are the X-Ghostline-Audit-Head values sent with alerts
+  audit head                              print the latest seq:hash
   rules                                   list built-in risk signals
   hook bash|zsh                           print the shell hook
   version
@@ -129,6 +132,8 @@ func main() {
 		err = cmdExplain(args)
 	case "describe":
 		err = cmdDescribe(args)
+	case "audit":
+		err = cmdAudit(args)
 	case "rules":
 		for _, r := range engine.RiskRules {
 			fmt.Printf("%-20s %-8s %s\n", r.ID, r.Severity, r.Text)
@@ -476,7 +481,7 @@ func argID(args []string) (int64, []string, error) {
 			return n, append(append([]string{}, args[:i]...), args[i+1:]...), nil
 		}
 	}
-	return 0, args, fmt.Errorf("missing id")
+	return 0, args, fmt.Errorf("missing or bad id: give a number, e.g. 12")
 }
 
 func cmdShow(args []string) error {
@@ -591,7 +596,9 @@ func cmdDecide(action string, args []string) error {
 	host, _ := os.Hostname()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	for ch, err := range notify.New(cfg, host).SendNow(ctx, notify.DecisionEvent(action), a) {
+	n := notify.New(cfg, host)
+	n.AuditHead = st.AuditHead
+	for ch, err := range n.SendNow(ctx, notify.DecisionEvent(action), a) {
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "could not tell %s about this decision: %v\n", ch, err)
 		}
@@ -699,10 +706,15 @@ func cmdReceiver(args []string) error {
 		fmt.Printf("SMTP sink on %s   → config: \"smtp\": {\"host\": \"%s\", \"port\": %s, \"from\": \"ghostline@localhost\", \"to\": [\"you@localhost\"], \"tls\": \"none\"}\n", *smtpAddr, hostOf(*smtpAddr), portOf(*smtpAddr))
 	}
 	if *httpAddr != "" {
-		srv := &http.Server{Addr: *httpAddr, Handler: r, ReadHeaderTimeout: 5 * time.Second}
+		// Listen before printing, so a bad or busy address is an error, not a hang.
+		l, err := net.Listen("tcp", *httpAddr)
+		if err != nil {
+			return err
+		}
+		srv := &http.Server{Handler: r, ReadHeaderTimeout: 5 * time.Second}
 		go func() { <-ctx.Done(); srv.Close() }()
 		fmt.Printf("Webhook receiver on http://%s/hook   → config: \"webhooks\": [{\"url\": \"http://%s/hook\"%s}]\n", *httpAddr, *httpAddr, map[bool]string{true: ", \"secret\": \"" + *secret + "\"", false: ""}[*secret != ""])
-		go func() { _ = srv.ListenAndServe() }()
+		go func() { _ = srv.Serve(l) }()
 	}
 	fmt.Println("Waiting for alerts (Ctrl-C to stop). Try: sudo ghostline alert test")
 	<-ctx.Done()
@@ -911,18 +923,22 @@ func cmdRunbook(args []string) error {
 		pos := interspersed(fs, args[1:])
 		var ids []int64
 		for _, p := range pos {
-			if strings.Contains(p, "-") {
-				a, b, _ := strings.Cut(p, "-")
-				x, _ := strconv.ParseInt(a, 10, 64)
-				y, _ := strconv.ParseInt(b, 10, 64)
-				for i := x; i <= y && y-x < 500; i++ {
+			if a, b, ok := strings.Cut(p, "-"); ok {
+				x, err1 := strconv.ParseInt(a, 10, 64)
+				y, err2 := strconv.ParseInt(b, 10, 64)
+				if err1 != nil || err2 != nil || x > y || y-x >= 500 {
+					return fmt.Errorf("bad range %q (use e.g. 20-25, at most 500 ids)", p)
+				}
+				for i := x; i <= y; i++ {
 					ids = append(ids, i)
 				}
 				continue
 			}
-			if n, err := strconv.ParseInt(p, 10, 64); err == nil {
-				ids = append(ids, n)
+			n, err := strconv.ParseInt(p, 10, 64)
+			if err != nil {
+				return fmt.Errorf("bad command id %q", p)
 			}
+			ids = append(ids, n)
 		}
 		f := store.CommandFilter{IDs: ids, IncludeNoise: true, Asc: true, Limit: 1000}
 		if *session != 0 {
@@ -934,6 +950,9 @@ func cmdRunbook(args []string) error {
 		cmds, err := st.Commands(f)
 		if err != nil {
 			return err
+		}
+		if len(cmds) == 0 {
+			return fmt.Errorf("no captured commands with those ids (see `ghostline commands --all`)")
 		}
 		if *title == "" {
 			*title = "Runbook " + timefmt.Minute(time.Now())
@@ -948,6 +967,9 @@ func cmdRunbook(args []string) error {
 		fs := flag.NewFlagSet("runbook export", flag.ExitOnError)
 		format := fs.String("format", "md", "md or sh")
 		pos := interspersed(fs, args[1:])
+		if *format != "md" && *format != "sh" {
+			return fmt.Errorf("unknown format %q (use md or sh)", *format)
+		}
 		id, _, err := argID(pos)
 		if err != nil {
 			return err
@@ -1012,4 +1034,97 @@ func cmdBaseline(args []string) error {
 		fmt.Printf("%s %s%s\n", tag, k, paint("90", extra))
 	}
 	return nil
+}
+
+func cmdAudit(args []string) error {
+	sub := "list"
+	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		sub, args = args[0], args[1:]
+	}
+	// --db checks a copy, e.g. a database pulled off a server under suspicion.
+	var st *store.Store
+	var err error
+	for i := 0; i < len(args); i++ {
+		if args[i] == "--db" && i+1 < len(args) {
+			if _, serr := os.Stat(args[i+1]); serr != nil {
+				return serr
+			}
+			st, err = store.Open(args[i+1])
+			args = append(args[:i:i], args[i+2:]...)
+			break
+		}
+	}
+	if st == nil && err == nil {
+		st, _, err = openStore()
+	}
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	switch sub {
+	case "head":
+		h := st.AuditHead()
+		if h == "" {
+			return fmt.Errorf("the audit log is empty")
+		}
+		fmt.Println(h)
+	case "verify":
+		var anchors []string
+		for i := 0; i < len(args); i++ {
+			switch {
+			case args[i] == "--anchor" && i+1 < len(args):
+				anchors = append(anchors, args[i+1])
+				i++
+			case strings.HasPrefix(args[i], "--anchor="):
+				anchors = append(anchors, strings.TrimPrefix(args[i], "--anchor="))
+			default:
+				return fmt.Errorf("usage: ghostline audit verify [--anchor seq:hash ...]")
+			}
+		}
+		r, err := st.VerifyAudit(anchors...)
+		if err != nil {
+			return err
+		}
+		if !r.OK {
+			fmt.Printf("%s audit log BROKEN at entry %d: %s\n", paint("1;31", "✕"), r.BrokenAt, r.Problem)
+			os.Exit(3)
+		}
+		fmt.Printf("%s audit log intact: %d entries, head %s", paint("32", "✓"), r.Entries, r.Head)
+		if len(anchors) > 0 {
+			fmt.Printf(", %d anchor(s) match", len(anchors))
+		}
+		fmt.Println()
+	case "list":
+		fs := flag.NewFlagSet("audit", flag.ExitOnError)
+		from := fs.Int64("from", 1, "first entry")
+		asJSON := fs.Bool("json", false, "print JSON")
+		_ = fs.Parse(args)
+		es, err := st.AuditEntries(*from, 0)
+		if err != nil {
+			return err
+		}
+		if *asJSON {
+			if es == nil {
+				es = []store.AuditEntry{}
+			}
+			return json.NewEncoder(os.Stdout).Encode(es)
+		}
+		for _, e := range es {
+			fmt.Printf("%-6d %s %-16s %-40s %s\n", e.Seq, timefmt.MonthDayClock(e.Time.Local()), e.Kind, truncateRunes(e.Subject, 40), paint("90", e.Hash[:12]))
+		}
+		if len(es) == 0 {
+			fmt.Println("The audit log is empty.")
+		}
+	default:
+		return fmt.Errorf("usage: ghostline audit [list|verify|head]")
+	}
+	return nil
+}
+
+func truncateRunes(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n-1]) + "…"
 }

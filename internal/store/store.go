@@ -73,7 +73,7 @@ func Open(path string) (*Store, error) {
 	if path == ":memory:" {
 		db.SetMaxOpenConns(1)
 	}
-	if _, err := db.Exec(schema); err != nil {
+	if _, err := db.Exec(schema + auditSchema); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("init schema: %w", err)
 	}
@@ -167,7 +167,10 @@ func (s *Store) PutBaseline(e BaselineEntry) error {
 	  status=excluded.status, pattern=excluded.pattern, fp=excluded.fp, note=excluded.note, by=excluded.by,
 	  expires=excluded.expires`,
 		e.Key, e.Kind, e.Label, e.Status, e.Pattern, e.FP, e.Note, e.By, nullTime(e.Expires), ms(e.Created))
-	return err
+	if err != nil {
+		return err
+	}
+	return s.Audit("baseline.put", e.Key, map[string]any{"status": e.Status, "pattern": e.Pattern, "note": e.Note, "by": e.By, "expires": nullTime(e.Expires)})
 }
 
 // PutBaselineBatch inserts many learned entries in one transaction.
@@ -193,13 +196,22 @@ func (s *Store) PutBaselineBatch(es []BaselineEntry) error {
 		}
 	}
 	stmt.Close()
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	keys := make([]string, 0, len(es))
+	for _, e := range es {
+		keys = append(keys, e.Key)
+	}
+	return s.Audit("baseline.learn", fmt.Sprintf("%d entries", len(es)), keys)
 }
 
 // DeleteBaseline removes an entry.
 func (s *Store) DeleteBaseline(key string) error {
-	_, err := s.DB.Exec(`DELETE FROM baseline WHERE key=?`, key)
-	return err
+	if _, err := s.DB.Exec(`DELETE FROM baseline WHERE key=?`, key); err != nil {
+		return err
+	}
+	return s.Audit("baseline.delete", key, nil)
 }
 
 // Baseline loads all entries, dropping expired approvals.
@@ -311,12 +323,28 @@ func (s *Store) SaveAlert(a *model.Alert) error {
 			return err
 		}
 		a.ID, _ = res.LastInsertId()
-		return nil
+		return s.auditAlert(a)
 	}
 	_, err := s.DB.Exec(`UPDATE alerts SET rule=?,severity=?,title=?,detail=?,entity=?,attr=?,fix=?,status=?,note=?,by=?,
 	  first_seen=?,last_seen=?,count=?,snooze_until=? WHERE id=?`, a.Rule, int(a.Severity), a.Title, a.Detail,
 		jsonStr(a.Entity), attr, fix, a.Status, a.Note, a.DecidedBy, ms(a.FirstSeen), ms(a.LastSeen), a.Count, snooze, a.ID)
-	return err
+	if err != nil {
+		return err
+	}
+	return s.auditAlert(a)
+}
+
+// auditAlert records the parts of an alert someone would want to rewrite
+// later: what it was, how bad, its state, who decided and who caused it.
+func (s *Store) auditAlert(a *model.Alert) error {
+	who := ""
+	if a.Attr != nil {
+		who = a.Attr.Summary
+	}
+	return s.Audit("alert", a.Key, map[string]any{
+		"id": a.ID, "rule": a.Rule, "severity": a.Severity.String(), "title": a.Title, "status": a.Status,
+		"note": a.Note, "decided_by": a.DecidedBy, "count": a.Count, "who": who,
+	})
 }
 
 // Alerts lists alerts, newest first. status "" means all.

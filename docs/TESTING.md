@@ -8,7 +8,7 @@ Each step says what to do and what you should see. Tick it off as you go.
 ```sh
 # on the VM, as a normal sudo user
 sudo apt-get update && sudo apt-get install -y docker.io python3 zsh
-# copy bin/ghostline from your build, or use install.sh once a release exists
+# copy bin/ghostline from your build (make build)
 sudo ./ghostline install --learn 2m
 ```
 
@@ -182,14 +182,25 @@ sudo systemctl restart ghostline && ghostline doctor
       sections 2 and 5 still work (a short-lived process may be missed, as
       doctor explains).
 
-## 12. Dashboard look
+## 12. Audit log
+
+- [ ] Note the `X-Ghostline-Audit-Head` of the last alert the receiver logged
+      (or the "Audit log head" line in the email), e.g. `42:9f3c...`.
+- [ ] `sudo ghostline audit verify --anchor 42:9f3c...` says the chain is
+      intact and the anchor matches. The Health page says the same.
+- [ ] Copy the database (`sqlite3 /var/lib/ghostline/ghostline.db ".backup /tmp/copy.db"`),
+      change one `data` value in the `audit` table of the copy, and run
+      `sudo ghostline audit verify --db /tmp/copy.db`: it says BROKEN at that
+      entry and exits 3.
+
+## 13. Dashboard look
 
 - [ ] The theme button at the bottom of the sidebar switches light and dark; the
       choice survives a reload.
 - [ ] Overview: the headline, the five counters and the three lists match the inbox,
       map and timeline.
 
-## 13. Uninstall
+## 14. Uninstall
 
 ```sh
 sudo ghostline uninstall --purge

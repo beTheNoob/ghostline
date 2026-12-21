@@ -144,6 +144,18 @@ func TestLearnThenFlagThenDecide(t *testing.T) {
 
 	// 3. Approve any port for this app: the app's new-app alert is approved
 	// with it, and a second port raises nothing.
+	// Bad input is refused before anything changes.
+	for _, bad := range []Decision{{Action: "approve", Scope: "nonsense"}, {Action: "snooze", For: -time.Hour}, {Action: "delete"}} {
+		if _, err := Decide(st, lst.ID, bad); err == nil {
+			t.Errorf("Decide(%+v) should fail", bad)
+		}
+	}
+	if _, err := Decide(st, 1<<40, Decision{Action: "approve"}); err == nil {
+		t.Errorf("Decide on a missing alert should fail")
+	}
+	if a, _ := st.Alert(lst.ID); a.Status != model.StatusOpen {
+		t.Errorf("a refused decision changed the alert to %s", a.Status)
+	}
 	if _, err := Decide(st, lst.ID, Decision{Action: "approve", Scope: ScopeApp, Note: "file share", By: "dj"}); err != nil {
 		t.Fatal(err)
 	}
@@ -363,5 +375,38 @@ func TestPickShellCommand(t *testing.T) {
 	}
 	if c := commandAt(files, base.Add(3*time.Millisecond), "/var/spool/cron/crontabs/root"); c == nil || c.ID != 4 {
 		t.Errorf("commandAt picked %+v", c)
+	}
+}
+
+func TestRisksDeletedAndHiddenExe(t *testing.T) {
+	raw := &model.Raw{
+		Processes: []model.Process{
+			{PID: 20, Comm: "svc", Exe: "/opt/app/svc", Deleted: true},
+			{PID: 21, Comm: "x", Exe: "/memfd:payload"},
+			{PID: 22, Comm: "svc", Exe: "/var/lib/.cache2/svc"},
+			{PID: 23, Comm: "code", Exe: "/home/dj/.vscode-server/bin/node"},
+			{PID: 24, Comm: "nginx", Exe: "/usr/sbin/nginx"},
+		},
+	}
+	fs := Risks(RiskInput{Raw: raw, Result: buildForRisk(raw, map[string]model.Entity{})})
+	var deleted, memfd, hidden []string
+	for _, f := range fs {
+		switch {
+		case f.Rule == RuleDeletedExe && f.Severity == model.SevCritical:
+			memfd = append(memfd, f.Title)
+		case f.Rule == RuleDeletedExe:
+			deleted = append(deleted, f.Title)
+		case f.Rule == RuleHiddenExe:
+			hidden = append(hidden, f.Title)
+		}
+	}
+	if len(deleted) != 1 || !strings.Contains(deleted[0], "/opt/app/svc") {
+		t.Errorf("deleted-exe findings = %v, want one for /opt/app/svc", deleted)
+	}
+	if len(memfd) != 1 || !strings.Contains(memfd[0], "payload") {
+		t.Errorf("memfd findings = %v, want one for payload", memfd)
+	}
+	if len(hidden) != 1 || !strings.Contains(hidden[0], "/var/lib/.cache2/svc") {
+		t.Errorf("hidden-exe findings = %v, want only /var/lib/.cache2/svc", hidden)
 	}
 }

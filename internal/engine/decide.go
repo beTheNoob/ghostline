@@ -60,6 +60,14 @@ func Decide(st *store.Store, id int64, d Decision) (*model.Alert, error) {
 	if err != nil {
 		return nil, err
 	}
+	switch d.Scope {
+	case "", ScopeExact, ScopeApp, ScopeDest, ScopePort:
+	default:
+		return nil, fmt.Errorf("unknown scope %q (use exact, app, dest or port)", d.Scope)
+	}
+	if d.For < 0 {
+		return nil, fmt.Errorf("duration must be positive")
+	}
 	now := time.Now()
 	var expires *time.Time
 	if d.For > 0 {

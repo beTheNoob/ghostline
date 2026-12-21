@@ -323,8 +323,10 @@ name="ghostline"
 description="Ghostline server change tracker"
 command="/usr/local/bin/ghostline"
 command_args="agent"
-command_background=true
-pidfile="/run/ghostline.pid"
+# supervise-daemon restarts the agent if it dies, like Restart=always in systemd.
+supervisor="supervise-daemon"
+respawn_delay=2
+respawn_max=0
 output_log="/var/log/ghostline.log"
 error_log="/var/log/ghostline.log"
 depend() {

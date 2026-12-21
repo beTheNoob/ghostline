@@ -22,9 +22,12 @@ import json
 p = "/etc/ghostline/config.json"
 c = json.load(open(p))
 c["webhooks"] = [{"url": "http://127.0.0.1:9099/hook", "format": "json", "secret": "demo-secret"}]
+# An outside uptime monitor would get these; the receiver stands in for it.
+c["heartbeat_url"] = "http://127.0.0.1:9099/ping/demo"
+c["heartbeat_every"] = "5s"
 json.dump(c, open(p, "w"), indent=2)
 PY
-$G agent --ebpf off >/var/log/ghostline.log 2>&1 &
+$G agent --ebpf "${EBPF:-off}" >/var/log/ghostline.log 2>&1 &
 sleep 11
 $G status
 
@@ -94,12 +97,32 @@ $G alerts | grep -i "ghostline" || true
 agent_pid=$(for p in /proc/[0-9]*; do c=$(tr '\0' ' ' < $p/cmdline 2>/dev/null || true); case "$c" in *"ghostline agent"*) echo ${p#/proc/};; esac; done | head -1)
 kill -TERM "$agent_pid"; sleep 3
 echo; echo "== what the team's webhook received"
-grep -oE 'X-Ghostline-Event: [a-z.]+|signature (valid|INVALID)' /var/log/receiver.log | sort | uniq -c
+grep -oE 'X-Ghostline-Event: [a-z.]+|signature (valid|INVALID)|received heartbeat' /var/log/receiver.log | sort | uniq -c
 grep -oE '"(title|decided_by)": "[^"]*"' /var/log/receiver.log | sort -u
-$G agent --ebpf off >>/var/log/ghostline.log 2>&1 &
+$G agent --ebpf "${EBPF:-off}" >>/var/log/ghostline.log 2>&1 &
 sleep 3
 echo; echo "== doctor"; $G doctor || true
 echo; echo "== agent log"; tail -5 /var/log/ghostline.log
+echo; echo "== audit log"
+# Every alert, decision and description is in a hash chain. The head went to
+# the webhook with each alert, so the team holds anchors the server cannot change.
+$G audit list | tail -5
+anchor=$(grep -oE 'X-Ghostline-Audit-Head: [0-9]+:[0-9a-f]{64}' /var/log/receiver.log | tail -1 | cut -d' ' -f2)
+echo "last anchor the webhook received: $anchor"
+$G audit verify --anchor "$anchor"
+echo "-- someone with root rewrites who approved the web server port (on a copy, so the live log stays intact)"
+python3 - <<'PY'
+import sqlite3
+src = sqlite3.connect("/var/lib/ghostline/ghostline.db")
+db = sqlite3.connect("/tmp/tampered.db")
+src.backup(db)
+db.execute("""UPDATE audit SET data=replace(data, '"decided_by":"root (cli)"', '"decided_by":"alice (cli)"')
+              WHERE seq=(SELECT min(seq) FROM audit WHERE data LIKE '%"decided_by":"root (cli)"%' AND data LIKE '%"status":"approved"%')""")
+db.commit()
+PY
+$G audit verify --anchor "$anchor" --db /tmp/tampered.db || echo "audit verify exit $?"
+echo "-- the live log"
+$G audit verify --anchor "$anchor"
 echo; echo "== baseline-json"
 # The baseline: what this server records on its own, without Ghostline.
 # Shell history, file owners and process owners are what an admin has to go on.

@@ -66,7 +66,7 @@ func (r *Receiver) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	}
 	body, _ := io.ReadAll(io.LimitReader(req.Body, 1<<20))
 	m := Received{Kind: "webhook", Time: time.Now(), Body: string(body), Headers: map[string]string{}}
-	for _, h := range []string{"Content-Type", "User-Agent", "X-Ghostline-Event", "X-Ghostline-Timestamp", "X-Ghostline-Signature"} {
+	for _, h := range []string{"Content-Type", "User-Agent", "X-Ghostline-Event", "X-Ghostline-Timestamp", "X-Ghostline-Signature", "X-Ghostline-Audit-Head"} {
 		if v := req.Header.Get(h); v != "" {
 			m.Headers[h] = v
 		}

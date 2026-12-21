@@ -101,7 +101,7 @@ func TestDemoStory(t *testing.T) {
 		t.Errorf("hook removal not flagged:\n%s", tamper)
 	}
 	hook := between(s, "== what the team's webhook received", "== doctor")
-	for _, want := range []string{"X-Ghostline-Event: alert.approved", "X-Ghostline-Event: alert.rejected", "Ghostline agent is stopping", "hook was removed", `"decided_by": "root (cli)"`} {
+	for _, want := range []string{"X-Ghostline-Event: alert.approved", "X-Ghostline-Event: alert.rejected", "Ghostline agent is stopping", "hook was removed", `"decided_by": "root (cli)"`, "received heartbeat"} {
 		if !strings.Contains(hook, want) {
 			t.Errorf("webhook did not receive %q:\n%s", want, hook)
 		}
@@ -112,6 +112,19 @@ func TestDemoStory(t *testing.T) {
 	after := between(s, "== approve the web server port", "== explain")
 	if !strings.Contains(after, "(rejected,") || !strings.Contains(after, "approved listen:python:http.server:*") {
 		t.Errorf("decisions not applied:\n%s", after)
+	}
+	audit := between(s, "== audit log", "== baseline-json")
+	for _, want := range []string{"last anchor the webhook received: ", "audit log intact", "1 anchor(s) match", "audit log BROKEN at entry", "audit verify exit 3", "-- the live log"} {
+		if !strings.Contains(audit, want) {
+			t.Errorf("audit log section missing %q:\n%s", want, audit)
+		}
+	}
+	// The intact check must come before the tampering, and the doctor must see it.
+	if i, j := strings.Index(audit, "audit log intact"), strings.Index(audit, "BROKEN"); i < 0 || j < i {
+		t.Errorf("audit order wrong:\n%s", audit)
+	}
+	if live := audit[strings.Index(audit, "-- the live log"):]; !strings.Contains(live, "audit log intact") {
+		t.Errorf("the live log should stay intact:\n%s", live)
 	}
 	// The independent grader scores the same run against e2e/ground-truth.json.
 	f := filepath.Join(t.TempDir(), "demo-trace.txt")
