@@ -5,6 +5,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"strings"
 	"testing"
 	"time"
 
@@ -28,6 +29,14 @@ func TestDecode(t *testing.T) {
 	Decode(b, Handlers{Exec: func(p model.Process) { got = p }})
 	if got.PID != 4242 || got.Comm != "curl" || got.Exe != "/usr/bin/curl" || got.Cmdline != "curl -s http://x" || got.LoginUID != 1000 || got.SessionID != -1 {
 		t.Fatalf("exec decode: %+v", got)
+	}
+	// A token in argv never leaves the decoder.
+	secret := "curl\x00-H\x00Authorization: Bearer abcdef123456\x00http://x\x00"
+	copy(b[208:], secret)
+	le.PutUint32(b[464:], uint32(len(secret)))
+	Decode(b, Handlers{Exec: func(p model.Process) { got = p }})
+	if strings.Contains(got.Cmdline, "abcdef123456") || !strings.Contains(got.Cmdline, "****") {
+		t.Fatalf("token not masked in exec cmdline: %q", got.Cmdline)
 	}
 
 	c := make([]byte, eventSize)

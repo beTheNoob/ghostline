@@ -1,8 +1,8 @@
 -- host
 === RUN   TestLiveProbes
---- PASS: TestLiveProbes (0.20s)
+--- PASS: TestLiveProbes (0.19s)
 PASS
 -- inside a container (own pid namespace)
 === RUN   TestLiveProbes
---- PASS: TestLiveProbes (0.26s)
+--- PASS: TestLiveProbes (0.25s)
 PASS

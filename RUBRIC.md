@@ -36,7 +36,7 @@ Copied from the official rules. Ghostline competes in **Lane 4, Freestyle**. A l
 | Wins: an idea the judges have not seen | README "Why it exists"; the risk is that judges see it as auditd or Falco, so the README says how it differs | ◐ judges decide |
 | Wins: carried far enough to be used | One-command install under systemd and OpenRC (42 of 42 live checks, including a real SSH login), doctor, uninstall | ☑ |
 | Wins: a README that shows why it exists | README "Why it exists" | ☑ |
-| Loses: novelty with nothing underneath | 63 test functions and 6 fuzz targets, a graded end-to-end run, live CLI, dashboard and install checks | ☑ |
+| Loses: novelty with nothing underneath | 64 test functions and 6 fuzz targets, a graded end-to-end run, live CLI, dashboard and install checks | ☑ |
 | Loses: a pitch instead of a program | It runs; see `evidence/` | ☑ |
 | Loses: a clone of a well-known tool | README "How it differs from auditd, osquery and Falco", from their documentation; not benchmarked side by side | ☑ |
 

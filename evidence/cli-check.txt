@@ -46,7 +46,7 @@ PASS  ok   ghostline audit                                              exit 0
 PASS  ok   ghostline audit list --json                                  exit 0
 PASS  ok   ghostline audit head                                         exit 0
 PASS  ok   ghostline audit verify                                       exit 0
-PASS  ok   ghostline audit verify --anchor 52:b8ab66bb67d5f77560b9b84ca exit 0
+PASS  ok   ghostline audit verify --anchor 52:ecb7d5bb8e4f549896746fb51 exit 0
 --- bad input
 PASS  err  ghostline                                                    exit 2
 PASS  err  ghostline nosuchcommand                                      exit 2

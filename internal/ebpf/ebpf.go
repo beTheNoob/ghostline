@@ -21,6 +21,7 @@ import (
 	"github.com/cilium/ebpf/rlimit"
 
 	"github.com/DhruvP2205/ghostline/internal/model"
+	"github.com/DhruvP2205/ghostline/internal/secrets"
 )
 
 // The object is built from bpf/ghostline.bpf.c by `make bpf` and committed,
@@ -195,6 +196,7 @@ func Decode(b []byte, h Handlers) {
 			argsLen = 256
 		}
 		args := strings.TrimSpace(strings.ReplaceAll(string(bytes.TrimRight(b[208:208+argsLen], "\x00")), "\x00", " "))
+		args, _ = secrets.Hide(args) // never let a token in argv reach storage or the screen
 		h.Exec(model.Process{PID: pid, PPID: ppid, Comm: comm, Exe: cstr(b[48:208]), Cmdline: args, UID: uid,
 			LoginUID: login, SessionID: sess, Start: time.Now()})
 	case evConnect:

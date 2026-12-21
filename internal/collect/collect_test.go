@@ -2,6 +2,7 @@ package collect
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -141,5 +142,21 @@ func TestStackOf(t *testing.T) {
 	}
 	if got := StackOf(nil); got != "" {
 		t.Errorf("StackOf(nil) = %q", got)
+	}
+}
+
+func TestProcessCmdlineIsMasked(t *testing.T) {
+	cmd := exec.Command("/bin/sh", "-c", "sleep 5", "x", "--password=hunter2xyz", "Authorization: Bearer abcdef123456")
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { cmd.Process.Kill(); cmd.Wait() }()
+	fs := FS{}
+	p, ok := fs.Process(cmd.Process.Pid, fs.BootTime())
+	if !ok {
+		t.Fatal("process not read")
+	}
+	if strings.Contains(p.Cmdline, "hunter2xyz") || strings.Contains(p.Cmdline, "abcdef123456") || !strings.Contains(p.Cmdline, "****") {
+		t.Fatalf("secrets not masked: %q", p.Cmdline)
 	}
 }

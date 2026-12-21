@@ -47,7 +47,7 @@ FUZZTIME ?= 30s
 fuzz:
 	@for t in "FuzzParseFor ./internal/web/" "FuzzMaskSecrets ./internal/capture/" "FuzzSpoolLine ./internal/capture/" \
 	          "FuzzUnescapeAndTime ./internal/capture/" "FuzzParseAuthorizedKey ./internal/collect/" "FuzzParseProcNet ./internal/collect/"; do \
-		set -- $$t; echo "== $$1"; o=$$(go test -run '^$$' -fuzz "^$$1\$$" -fuzztime $(FUZZTIME) $$2 2>&1); s=$$?; echo "$$o" | tail -2; [ $$s -eq 0 ] || exit 1; \
+		set -- $$t; echo "== $$1"; o=$$(go test -run '^$$' -fuzz "^$$1\$$" -fuzztime $(FUZZTIME) $$2 2>&1); s=$$?; if [ $$s -eq 0 ]; then echo "$$o" | tail -2; else echo "$$o" | tail -60; exit 1; fi; \
 	done
 
 lint:

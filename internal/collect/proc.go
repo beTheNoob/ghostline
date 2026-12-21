@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/DhruvP2205/ghostline/internal/model"
+	"github.com/DhruvP2205/ghostline/internal/secrets"
 )
 
 // FS locates the files the collectors read.
@@ -151,7 +152,9 @@ func (f FS) Process(pid int, boot time.Time) (model.Process, bool) {
 		return p, false // kernel thread without the flag (very old kernels)
 	}
 	if cl, err := os.ReadFile(filepath.Join(base, "cmdline")); err == nil {
-		p.Cmdline = strings.TrimSpace(strings.ReplaceAll(string(cl), "\x00", " "))
+		// Secrets in arguments (curl -H "Authorization: ...", --password=...)
+		// are hidden here, so no process command line is ever stored or shown with them.
+		p.Cmdline, _ = secrets.Hide(strings.TrimSpace(strings.ReplaceAll(string(cl), "\x00", " ")))
 	}
 	if st, err := os.ReadFile(filepath.Join(base, "status")); err == nil {
 		for _, line := range strings.Split(string(st), "\n") {

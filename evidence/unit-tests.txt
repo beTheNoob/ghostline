@@ -1,21 +1,22 @@
 ?   	github.com/DhruvP2205/ghostline/cmd/ghostline	[no test files]
-ok  	github.com/DhruvP2205/ghostline/e2e	1.162s
+ok  	github.com/DhruvP2205/ghostline/e2e	1.128s
 ?   	github.com/DhruvP2205/ghostline/e2e/grade	[no test files]
-ok  	github.com/DhruvP2205/ghostline/internal/capture	2.048s
-ok  	github.com/DhruvP2205/ghostline/internal/collect	1.020s
+ok  	github.com/DhruvP2205/ghostline/internal/capture	1.990s
+ok  	github.com/DhruvP2205/ghostline/internal/collect	1.017s
 ?   	github.com/DhruvP2205/ghostline/internal/config	[no test files]
-ok  	github.com/DhruvP2205/ghostline/internal/doctor	1.018s
+ok  	github.com/DhruvP2205/ghostline/internal/doctor	1.013s
 ok  	github.com/DhruvP2205/ghostline/internal/ebpf	1.015s
-ok  	github.com/DhruvP2205/ghostline/internal/engine	1.301s
-ok  	github.com/DhruvP2205/ghostline/internal/explain	1.035s
-ok  	github.com/DhruvP2205/ghostline/internal/fix	1.026s
-ok  	github.com/DhruvP2205/ghostline/internal/fswatch	1.016s
-ok  	github.com/DhruvP2205/ghostline/internal/graph	1.015s
-ok  	github.com/DhruvP2205/ghostline/internal/guard	1.205s
+ok  	github.com/DhruvP2205/ghostline/internal/engine	1.227s
+ok  	github.com/DhruvP2205/ghostline/internal/explain	1.026s
+ok  	github.com/DhruvP2205/ghostline/internal/fix	1.022s
+ok  	github.com/DhruvP2205/ghostline/internal/fswatch	1.015s
+ok  	github.com/DhruvP2205/ghostline/internal/graph	1.012s
+ok  	github.com/DhruvP2205/ghostline/internal/guard	1.178s
 ?   	github.com/DhruvP2205/ghostline/internal/install	[no test files]
 ?   	github.com/DhruvP2205/ghostline/internal/model	[no test files]
-ok  	github.com/DhruvP2205/ghostline/internal/notify	1.042s
-ok  	github.com/DhruvP2205/ghostline/internal/runbook	1.032s
-ok  	github.com/DhruvP2205/ghostline/internal/store	1.568s
+ok  	github.com/DhruvP2205/ghostline/internal/notify	1.038s
+ok  	github.com/DhruvP2205/ghostline/internal/runbook	1.016s
+?   	github.com/DhruvP2205/ghostline/internal/secrets	[no test files]
+ok  	github.com/DhruvP2205/ghostline/internal/store	1.495s
 ?   	github.com/DhruvP2205/ghostline/internal/timefmt	[no test files]
-ok  	github.com/DhruvP2205/ghostline/internal/web	1.364s
+ok  	github.com/DhruvP2205/ghostline/internal/web	1.335s

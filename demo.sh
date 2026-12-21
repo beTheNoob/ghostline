@@ -44,7 +44,7 @@ docker info >/dev/null 2>&1 || die "cannot reach Docker. Start it, or run with s
 
 say "1/4  Build"
 mkdir -p bin "$OUT"
-if command -v go >/dev/null 2>&1 && go version | grep -qE 'go1\.(2[1-9]|[3-9][0-9])'; then
+if command -v go >/dev/null 2>&1 && go version | grep -E 'go1\.(2[1-9]|[3-9][0-9])' >/dev/null; then
   echo "using $(go version | cut -d' ' -f3) on this machine (it fetches Go 1.26 if needed)"
   GOTOOLCHAIN=auto CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o bin/ghostline ./cmd/ghostline
   GOTOOLCHAIN=auto go build -o bin/grade ./e2e/grade
@@ -75,7 +75,8 @@ for _ in $(seq 300); do
   docker logs "$NAME" >"$trace" 2>&1 || true
   grep -q '^== keeping the container up' "$trace" && break
   if [ "$(docker inspect -f '{{.State.Running}}' "$NAME" 2>/dev/null)" != true ]; then
-    die "the demo container stopped early; see $trace"
+    grep -A8 '^== the agent did not start' "$trace" >&2 || tail -20 "$trace" >&2
+    die "the demo container stopped early; full output in $trace"
   fi
   printf '.'
   sleep 1
@@ -96,7 +97,7 @@ status=0
 bin/grade e2e/ground-truth.json "$trace" | tee "$OUT/grade.md" || status=$?
 
 if [ -n "$KEEP" ]; then
-  token=$(grep -oE '#token=[0-9a-f]+' "$trace" | head -1)
+  token=$(grep -oE '#token=[0-9a-f]+' "$trace" | sed -n 1p)
   say "Look around"
   echo "Dashboard:   http://127.0.0.1:$PORT/$token"
   echo "CLI:         docker exec -it $NAME ghostline alerts --all"

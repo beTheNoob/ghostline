@@ -73,7 +73,11 @@ func Run(cfg *config.Config, rt *Runtime) []Check {
 			p.Close()
 			add("eBPF mode", "ok", "Probes load and attach on this kernel.", "")
 		} else {
-			add("eBPF mode", "warn", "Supported kernel, but loading failed: "+err.Error()+". Falls back to /proc polling.", "check that tracefs is mounted: mount -t tracefs nodev /sys/kernel/tracing")
+			if cfg.EBPF == "on" {
+				add("eBPF mode", "fail", "Required by the config (\"ebpf\": \"on\"), but loading failed: "+err.Error()+". The agent will not start.", `set "ebpf": "auto" in /etc/ghostline/config.json to fall back to /proc polling`)
+			} else {
+				add("eBPF mode", "warn", "Supported kernel, but loading failed: "+err.Error()+". Falls back to /proc polling.", "check that tracefs is mounted: mount -t tracefs nodev /sys/kernel/tracing")
+			}
 		}
 	} else {
 		add("eBPF mode", "warn", why+". Falls back to /proc polling every "+cfg.PollInterval.String()+".", "")

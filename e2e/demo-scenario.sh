@@ -31,7 +31,14 @@ c["heartbeat_every"] = "5s"
 json.dump(c, open(p, "w"), indent=2)
 PY
 $G agent --ebpf "${EBPF:-off}" >/var/log/ghostline.log 2>&1 &
+agent=$!
 pause 11
+if ! kill -0 "$agent" 2>/dev/null; then
+  echo "== the agent did not start:"
+  cat /var/log/ghostline.log
+  [ "${EBPF:-off}" = on ] && echo "eBPF was required (--ebpf) but cannot load on this kernel. Run the demo without --ebpf; Ghostline then uses /proc polling."
+  exit 1
+fi
 $G status
 
 echo "== a human session (simulated SSH login from 10.0.0.5)"
@@ -77,7 +84,7 @@ echo; echo "== runbook from the session"
 ids=$($G commands --since 10m | awk '{print substr($1,2)}' | tr '\n' ' ')
 $G runbook create --title "Incident: rogue cron job" $ids
 $G runbook export 1 --format md
-$G runbook export 1 --format sh | head -20
+$G runbook export 1 --format sh | sed -n '1,20p'
 echo; echo "== reject the cron alert and see the fix"
 cron_id=$($G alerts --json | python3 -c 'import json,sys; print(next(a["id"] for a in json.load(sys.stdin) if a["rule"]=="cron-download-exec"))')
 $G reject "$cron_id" --note "not ours"
@@ -86,18 +93,18 @@ echo; echo "== approve the web server port for this app"
 port_id=$($G alerts --json | python3 -c 'import json,sys; print(next(a["id"] for a in json.load(sys.stdin) if a["entity"]["kind"]=="listener"))')
 $G approve "$port_id" --scope app --for 7d --note "temporary file server"
 sleep 3
-$G alerts --all | head -30
+$G alerts --all | sed -n '1,30p'
 $G baseline | grep -E "approved|rejected"
 echo; echo "== explain the disguised process"; $G explain kworker || true
 echo; echo "== explain the downloaded tool"; $G explain sync-agent || true
 echo; echo "== describe it for the team"
 $G describe sync-agent "Syncs /srv to the backup bucket. Owned by the ops team."
-$G explain sync-agent | head -8
+$G explain sync-agent | sed -n '1,8p'
 echo; echo "== tamper: remove the command hook from /etc/bash.bashrc, then stop the agent"
 sed -i '/# >>> ghostline >>>/,/# <<< ghostline <<</d' /etc/bash.bashrc
 pause 12
 $G alerts | grep -i "ghostline" || true
-agent_pid=$(for p in /proc/[0-9]*; do c=$(tr '\0' ' ' < $p/cmdline 2>/dev/null || true); case "$c" in *"ghostline agent"*) echo ${p#/proc/};; esac; done | head -1)
+agent_pid=$(for p in /proc/[0-9]*; do c=$(tr '\0' ' ' < $p/cmdline 2>/dev/null || true); case "$c" in *"ghostline agent"*) echo ${p#/proc/};; esac; done | sed -n 1p)
 kill -TERM "$agent_pid"; sleep 3
 echo; echo "== what the team's webhook received"
 grep -oE 'X-Ghostline-Event: [a-z.]+|signature (valid|INVALID)|received heartbeat' /var/log/receiver.log | sort | uniq -c

@@ -42,7 +42,7 @@ What Ghostline adds is the join (change → command → SSH source), the verdict
 
 ## Try it in one command
 
-You need Linux and Docker. No Go, no API keys, no accounts.
+You need Linux and Docker. No Go, no API keys, no accounts. On Windows, it runs in WSL2 (Ubuntu) with Docker; unzip it inside your WSL home folder, not under `/mnt/c`.
 
 ```sh
 ./demo.sh          # or: sudo ./demo.sh if your user cannot use Docker
@@ -96,7 +96,7 @@ Ghostline traces each human change to its exact command, masks the token, stores
 
 - **Go, one static binary.** Install is copying one file. Pure-Go SQLite and cilium/ebpf mean no cgo; the eBPF object is compiled once and embedded. Release builds are linux/amd64 only, because that is the only platform the checks above run on.
 - **/proc first, eBPF as an accelerator.** Polling /proc works everywhere, including containers. eBPF (exec and TCP connect tracepoints) catches short-lived processes and triggers an immediate scan. The probes report pids in the agent's own pid namespace, so they match /proc inside a container too. `doctor` says which mode is active.
-- **Commands are captured by the shell.** A small bash/zsh hook in interactive shells appends to a per-shell spool file in a sticky, write-only directory. The agent checks that each file's owner matches the uid in its name, so one user cannot forge another's commands. Secrets are masked inside the agent before anything is stored.
+- **Commands are captured by the shell.** A small bash/zsh hook in interactive shells appends to a per-shell spool file in a sticky, write-only directory. The agent checks that each file's owner matches the uid in its name, so one user cannot forge another's commands. Secrets are masked inside the agent before anything is stored, both in typed commands and in every process command line Ghostline reads.
 - **Attribution is a ranked chain of evidence.** A captured shell in the process ancestry beats the kernel audit session id, which beats container, cron and package-manager detection, then the systemd unit, then the login session. For file writes, fanotify gives the writer. If nothing human is found the answer is "no human session", and for persistence changes that raises the severity.
 - **Least power: Ghostline never acts.** Suggested fixes are printed, never run, and the dashboard has no "kill" button. The only processes Ghostline starts are `systemctl`/`rc-service` during install and a read-only `rpm -qf` lookup. `e2e/guardrail_test.go` fails if any other file starts a process.
 - **Root is the trust boundary, so evidence leaves the box.** Anyone with root can tamper with a monitor. So every approve/reject/snooze, and every change to Ghostline itself, is pushed to email and signed webhooks right away, with who decided set by the server, never by the client. An optional heartbeat makes silence visible.
@@ -116,9 +116,10 @@ Ghostline was built with Claude (Claude Code) acting as developer and architect,
 - **Only interactive bash and zsh are captured.** Commands inside scripts and `bash -c` are not captured one by one; changes they make are attributed through the process tree instead (the script, its session, or "no human session"). Other login shells (Alpine's default `sh`, fish) are not captured at all; `doctor` lists the accounts that use one.
 - **The baseline is a narrow one.** It is what the demo container records by itself: shell history, file owners and process owners. The container has no `auth.log`; on a real server `auth.log` would show the SSH login, but still not which command made which change.
 - **One scenario, written by us.** The rules provide no official test inputs, so the ground truth is our own scenario with 9 changes. It is not a benchmark.
-- **Noise is measured on our scenario only.** The graded /proc runs have no alerts outside the ground truth. With eBPF on, Ghostline also sees the short-lived `python3` download and its connection to the web server; both are real and traced to the right command, but they are not in the ground truth. Earlier versions flagged the demo script's own 11-second `sleep`; the script now waits in 1-second steps instead. A busy real server will produce more alerts while the baseline settles.
+- **Noise is measured on our scenario only.** The graded /proc runs have no alerts outside the ground truth. With eBPF on, Ghostline also sees short-lived commands: the `python3` download and its connection to the web server, and on some machines (WSL2) the `curl` request too. These are real and traced to the right command, but they are not in the ground truth. Earlier versions flagged the demo script's own 11-second `sleep`; the script now waits in 1-second steps instead. A busy real server will produce more alerts while the baseline settles.
 - **Root can still blind it.** Ghostline makes tampering loud (alerts, last-gasp alert, heartbeat, the anchored audit log), not impossible. The audit log only proves a rewrite if someone kept an anchor that left the server.
 - **Alert channels are tested against local stand-ins.** Email, Slack and Discord formats are checked against fake servers and the built-in receiver, not real Slack or Discord.
+- **eBPF is checked on two kernels.** Linux 6.18 and the WSL2 kernel 6.6. Other kernels fall back to /proc polling if the probes do not load (`doctor` says so), unless the config requires eBPF.
 - **Linux amd64 only.** Kubernetes pods (which run on containerd, not the Docker API) are not grouped. No fleet view, no macOS or Windows agent, no automatic blocking.
 
 ## License

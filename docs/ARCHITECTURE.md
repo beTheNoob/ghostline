@@ -7,7 +7,7 @@ This page is for anyone who has to explain Ghostline: what each part does, how a
 Take the demo's "someone adds `curl ... | bash` to root's crontab over SSH".
 
 1. **The shell records the command.** The hook (`internal/capture/hooks.go`) is loaded by every interactive bash or zsh. Before each command runs, it appends a line `S <time> <shell pid> <cwd> <command>` to its own file in `/var/lib/ghostline/spool/`, using only shell builtins. When the command finishes it appends `E <time> <pid> <exit code>`. The first line of each file (`H`) holds the SSH source, tty and user.
-2. **The agent reads the spool.** `capture.Ingester.Poll` (`internal/capture/spool.go`) reads new bytes from each file. It trusts the file's owner, not its name or content: a file named for uid 0 but owned by uid 1000 is ignored and deleted. Secrets are masked (`capture.MaskSecrets`, `mask.go`) before the command is stored in SQLite.
+2. **The agent reads the spool.** `capture.Ingester.Poll` (`internal/capture/spool.go`) reads new bytes from each file. It trusts the file's owner, not its name or content: a file named for uid 0 but owned by uid 1000 is ignored and deleted. Secrets are masked (`internal/secrets`) before the command is stored in SQLite. Process command lines read from /proc or eBPF go through the same masking, so a token passed as an argument to a short-lived `curl` is never stored either.
 3. **The change is noticed.** inotify sees the crontab change at once (`internal/fswatch`), and fanotify, where available, records which process wrote it. Either way the next scan runs.
 4. **A scan reads the server.** `collect` reads processes, sockets, crontabs, users, SSH keys, services and containers from `/proc`, `/etc` and the Docker socket. `graph` turns that into apps, stacks, connections and a flat list of entities with stable keys such as `cron:/var/spool/cron/crontabs/root:<hash>`.
 5. **The engine compares with the baseline.** `engine.Scan` (`internal/engine/engine.go`, steps numbered 1 to 6 in the code) drains the spool first, so a change is never attributed before its command is stored. During learning, every entity is added to the baseline. After learning, an entity that is not in the baseline is new. Built-in risk rules (`risk.go`) run on every scan, even while learning; "cron downloads and runs code" fires here.
@@ -26,11 +26,12 @@ Take the demo's "someone adds `curl ... | bash` to root's crontab over SSH".
 | Package | What it does | Size |
 |---|---|---|
 | `cmd/ghostline` | The single binary: CLI commands (`main.go`), the agent loop (`agent.go`), `explain` output | ~1,650 lines |
-| `internal/capture` | Shell hooks, spool ingestion with the owner check, secret masking, "noise" filter for read-only commands | ~470 |
+| `internal/capture` | Shell hooks, spool ingestion with the owner check, "noise" filter for read-only commands | ~420 |
+| `internal/secrets` | Hides passwords, tokens and keys in command lines; used on typed commands and on every process command line, from /proc and from eBPF | ~60 |
 | `internal/collect` | Reads `/proc` (processes, sockets), crontabs, users, SSH keys, services, Docker containers and Compose/Swarm stacks | ~790 |
 | `internal/graph` | Builds apps, stacks, connections and entities from a scan; skips short-lived non-network processes (under 10 s) | ~690 |
 | `internal/engine` | Scan loop, baseline comparison, 13 risk rules, attribution, decisions, process cache | ~1,770 |
-| `internal/ebpf` | Optional kernel probes on exec and TCP connect (CO-RE, embedded object). They catch processes that live under one poll and trigger an immediate scan. Pids are translated into the agent's pid namespace so they match `/proc`, also inside a container | ~280 + C |
+| `internal/ebpf` | Optional kernel probes on exec and TCP connect (CO-RE, embedded object). They catch processes that live under one poll and trigger an immediate scan. Pids are translated into the agent's pid namespace so they match `/proc`, also inside a container and under WSL2 | ~280 + C |
 | `internal/fswatch` | inotify on watched files and fanotify for "which process wrote this" | ~520 |
 | `internal/store` | SQLite (pure Go): alerts, baseline, commands, diffs, snapshots, runbooks, descriptions, audit chain | ~1,130 |
 | `internal/notify` | SMTP and webhooks with HMAC signatures and retries; the local `test-receiver` | ~700 |

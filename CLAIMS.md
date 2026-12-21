@@ -7,7 +7,7 @@ Every number in the README, where it comes from, and how to reproduce it. If a n
 `evidence/SHA256SUMS` lists the SHA-256 of every evidence file. Its own SHA-256 is:
 
 ```
-c99123dd4092341ace058273427510dbd6960d30869f5ec97704dc6598c32931  evidence/SHA256SUMS
+971c85991cb44c145ae2e9a2b0cadb1a97d9881c4b9fe7cb4c75c35cc872f0b0  evidence/SHA256SUMS
 ```
 
 Check with `sha256sum evidence/SHA256SUMS` and `cd evidence && sha256sum -c SHA256SUMS`. Re-running `sudo make evidence` produces new traces and a new digest, because the traces hold run times, dates, process ids and one-time tokens.
@@ -28,7 +28,7 @@ Check with `sha256sum evidence/SHA256SUMS` and `cd evidence && sha256sum -c SHA2
 | 10 | CLI checks, good and hostile input, for every command except install, uninstall and agent (those are in claim 9) | 87 of 87 | `evidence/cli-check.txt` | `sudo make cli-check` |
 | 11 | Dashboard checks in headless Chrome | 31 of 31 | `evidence/ui-check.txt` | `sudo make ui-check` |
 | 12 | Audit log tampering caught | 7 of 7 cases: edited data, kind and time, deleted entry, re-linked chain (`TestAuditDetectsTampering`), truncation and rewrite against an anchor (`TestAuditAnchorsCatchTruncationAndRewrite`); plus the demo catching an edited copy | `internal/store/audit_test.go`; `== audit log` in each demo trace | `go test -run Audit ./internal/store/` |
-| 13 | Tests | 63 test functions; all 15 test packages pass with the race detector | `evidence/unit-tests.txt` (`go test -race ./...`; the container demo is skipped there and run separately as claims 1 to 8) | `make test` |
+| 13 | Tests | 64 test functions; all 15 test packages pass with the race detector | `evidence/unit-tests.txt` (`go test -race ./...`; the container demo is skipped there and run separately as claims 1 to 8) | `make test` |
 | 14 | eBPF probes load and report exec (with the right pid and parent) and connect on a live kernel, on the host and inside a container | pass, both | `evidence/ebpf-tests.txt` | `sudo GHOSTLINE_E2E=1 go test ./internal/ebpf/` |
 | 15 | Fuzz targets (duration parser, secret masking, spool lines, unescape and time, authorized_keys, /proc/net) | 6 of 6 pass, 30 s each in the recorded run | `evidence/fuzz.txt` | `make fuzz` |
 | 16 | Only install and `rpm -qf` start processes | 2 allowed files, 0 others | `e2e/guardrail_test.go` | `go test -run TestOnlyKnownProcessLaunches ./e2e/` |

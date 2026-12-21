@@ -103,14 +103,15 @@ static __always_inline __u32 ns_tgid(struct task_struct *t) {
 	if (!p)
 		return 0;
 	unsigned int level = BPF_CORE_READ(p, level);
+	// Unrolled with CO-RE array reads: a plain loop over manual offsets is
+	// rejected with EFAULT by some kernels (seen on WSL2 6.6).
+#pragma unroll
 	for (int i = 0; i < MAX_PIDNS_LEVEL; i++) {
 		if (i > level)
 			break;
-		struct upid up = {};
-		if (bpf_probe_read_kernel(&up, sizeof(up), (void *)p + bpf_core_field_offset(p->numbers) + i * sizeof(struct upid)))
-			return 0;
-		if (up.ns && BPF_CORE_READ(up.ns, ns.inum) == target_pidns)
-			return up.nr;
+		struct pid_namespace *ns = BPF_CORE_READ(p, numbers[i].ns);
+		if (ns && BPF_CORE_READ(ns, ns.inum) == target_pidns)
+			return BPF_CORE_READ(p, numbers[i].nr);
 	}
 	return 0;
 }
